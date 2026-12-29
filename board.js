@@ -3,7 +3,11 @@ const save=(key,val)=>{try{localStorage.setItem('tide:'+key,JSON.stringify(val))
 const read=(key,d)=>{try{return JSON.parse(localStorage.getItem('tide:'+key))??d}catch{return d}};
 const hasSpec=/(watch|plan)=/.test(location.hash);
 const spec=parseSpec(hasSpec?location.hash:read('list',''));
-let watch=spec.watch,plan=spec.plan;
+let watch=spec.watch.length||read('list',null)?spec.watch:(window.initialWatch||[]);
+let plan=nowCN().slice(0,8)>auctionDay?[]:(window.activePlan||spec.plan);
+if(window.activePlan)save('list',specText(watch,plan));
+const planButton=document.querySelector('[data-set=plan]');
+planButton.textContent=nowCN().slice(0,8)>auctionDay?'计划过期':dateOf(auctionDay)+' 计划';
 if(hasSpec){
  save('list',specText(watch,plan));
  try{history.replaceState(null,'',location.pathname+location.search)}catch{}
@@ -202,7 +206,7 @@ function edit(){
   const values=$('codes').value.split(/[\s，,、]+/).filter(Boolean).map(keyOf);
   if(values.some(v=>!v)||uniq(values).length>24){$('err').textContent='请检查代码格式和数量。';return false}
   watch=uniq(values);save('list',specText(watch,plan));selected=watch[0]||indexList[0];group='watch';
-  try{history.replaceState(null,'','#'+specText(watch,plan))}catch{}
+  try{history.replaceState(null,'',location.pathname+location.search)}catch{}
   $$('[data-set]').forEach(x=>x.classList.toggle('active',x.dataset.set==='watch'));
   drawRows();detail();refresh();return true
  }
@@ -240,7 +244,8 @@ document.addEventListener('click',evt=>{
   if(innerWidth<760&&b.closest('#atable'))$('detail').scrollIntoView()
  }
 });
-$('edit').onclick=$('add').onclick=edit;$('refresh').onclick=()=>{refresh(true);scanner.scan()};
+$('edit').onclick=$('add').onclick=edit;
+$('refresh').onclick=()=>{if(!trading(nowCN())&&window.activePlan){location.reload();return}refresh(true);scanner.scan()};
 $('notify').onclick=settings;
 $('help').onclick=()=>panel('行情与规则','<div class="detailtext"><p>行情来自腾讯公开快照和分时数据。价格与成交量按交易所报价时间展示。盘中约每 15 秒检查，行情过期会暂停相关信号。五档委托可撤销。</p><p><b>冲高回落</b>　近 5 分钟高点较昨收涨 2% 后回落至少 1%，价格低于一分钟前，两次买量占比均不超过 40%。ETF 对应 1% 和 0.5%。</p><p><b>模拟加仓</b>　突破 5 分钟高点并高于日内均价，两次买量占比至少 60%。两种观察均需量速至少 1.5 倍，同向冷却 15 分钟。</p><p>竞价池只对应 '+shortDate(auctionDay)+'。收盘后不再把连续竞价量记作开盘量。页面不会执行委托。</p></div>');
 $('clear').onclick=()=>{if(confirm('清空此浏览器的提醒记录？')){events.splice(0);save('events',events);drawEvents()}};

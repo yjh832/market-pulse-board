@@ -10,20 +10,20 @@
 <script defer src="./engine.js"></script>
 <script defer src="./universe.js"></script>
 <script defer src="./market.js"></script>
-<script defer src="./auction.js"></script>
-<script defer src="./board.js"></script>
+<script defer src="./auction.js?v=2"></script>
+<script defer src="./personal.js"></script>
 </head>
 <body>
 <header><div class="bar wrap">
 <a id="brand" href="./"><img src="./mark.svg" width="36" height="36" alt="">观潮 <span>沪深行情</span></a>
 <div class="tools">
 <button id="refresh" aria-label="立即刷新" title="立即刷新"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></svg></button>
-<button id="notify" title="提醒设置"><svg viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20q2 3 4 0"/></svg><span>提醒</span></button>
+<button id="notify" aria-label="提醒设置" title="提醒设置"><svg viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20q2 3 4 0"/></svg><span>提醒</span></button>
 <button id="edit">管理自选</button>
 </div></div></header>
 <main class="wrap">
 <div class="status"><div><i id="lamp"></i><b id="mode">连接中</b><time id="clock"></time></div><small id="sync">获取行情中</small></div>
-<div role="status" id="failure" hidden></div>
+<div role="status" id="daynote" class="callout" hidden></div><div role="status" id="failure" hidden></div>
 <div id="indices" aria-label="市场指数"></div>
 <nav><button class="active" data-page="market">行情</button><button data-page="auction">开盘竞价</button><button data-page="feed">提醒记录 <em id="count">0</em></button></nav>
 <div id="market" class="page">

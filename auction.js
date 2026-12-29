@@ -11,14 +11,14 @@ function parseSpec(value){
  const h=new URLSearchParams(value.replace(/^#/,''));
  const watch=uniq((h.get('watch')||'').split(',').filter(stockKey)).slice(0,24);
  const plan=new Map();
- if(h.get('v')===auctionDay)for(const piece of (h.get('plan')||'').split(',').slice(0,40)){
-  const [k,l,u,m,p]=piece.split('.');
+ if(h.get('v')===auctionDay)for(const piece of (h.get('plan')||'').split(',').slice(0,500)){
+  const [k,l,u,m,p]=piece.split('.').map(x=>x.replace('_','.'));
   if(stockKey(k)&&+l>0&&+u>=+l&&+u<=20&&+m>0&&+m<=1e9&&+p>=1&&+p<=1e7)
    plan.set(k,{k,low:+l,high:+u,med:+m,price:+p/100,group:'计划内'});
  }
  return {watch,plan:[...plan.values()]};
 }
-function specText(watch,plan){return 'v='+auctionDay+'&watch='+watch.join(',')+'&plan='+plan.map(x=>[x.k,x.low,x.high,x.med,Math.round(x.price*100)].join('.')).join(',')}
+function specText(watch,plan){return 'v='+auctionDay+'&watch='+watch.join(',')+'&plan='+plan.map(x=>[x.k,x.low,x.high,x.med,Math.round(x.price*100)].map(v=>String(v).replace('.','_')).join('.')).join(',')}
 function pools(plan){
  const owned=new Set(plan.map(v=>v.k));
  const first=priorSession.stocks.filter(v=>!owned.has(v.k)).map(v=>({...v,group:'计划外首板'}));
