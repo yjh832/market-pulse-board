@@ -1,9 +1,8 @@
 const $=id=>document.getElementById(id), $$=s=>Array.from(document.querySelectorAll(s));
 const save=(key,val)=>{try{localStorage.setItem('tide:'+key,JSON.stringify(val))}catch{}};
 const read=(key,d)=>{try{return JSON.parse(localStorage.getItem('tide:'+key))??d}catch{return d}};
-const hasSpec=/(watch|plan)=/.test(location.hash);
-const spec=parseSpec(hasSpec?location.hash:read('list',''));
-let watch=spec.watch.length||read('list',null)?spec.watch:(window.initialWatch||[]);
+const spec=parseSpec(read('list',''));
+let watch=window.initialWatch&&(window.hasSnapshot||!spec.watch.length)?window.initialWatch:spec.watch;
 let plan=nowCN().slice(0,8)>auctionDay?[]:(window.activePlan||spec.plan);
 if(window.activePlan||window.initialWatch?.length)save('list',specText(watch,plan));
 const nameStore='names:'+auctionDay;
@@ -22,9 +21,48 @@ $('retry').onclick=()=>location.reload();
 document.querySelector('[data-a=plan]').textContent=planTitle;
 const planButton=document.querySelector('[data-set=plan]');
 planButton.textContent=expired?'计划过期':planTitle;
-if(hasSpec){
- save('list',specText(watch,plan));
- try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+// Only transfer the current selection. Keep the reusable pairing key out of the address.
+function browserLink(){
+ const url=new URL(location.pathname,location.origin);
+ url.search='?view=plan&rev=5';
+ let fragment=specText(watch,plan);
+ const names=plan.map(v=>planNames[v.k]||quotes[v.k]?.name||priorSession.stocks.find(s=>s.k===v.k)?.n||'');
+ if(names.length&&names.every(x=>typeof x==='string'&&x&&x.length<30)){
+  const buf=new TextEncoder().encode(JSON.stringify(names));
+  fragment+='&names='+btoa(Array.from(buf,v=>String.fromCharCode(v)).join('')).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+ }
+ url.hash=fragment;
+ return url.href
+}
+let addressHasPlan=false;
+function restorePrivateAddress(){
+ if(!hasPlan||!window.planHandoff||window.planSource==='本机缓存'||!window.activePlan)return;
+ try{
+  history.replaceState(null,'',browserLink());
+  addressHasPlan=true;
+ }catch{}
+}
+function showHandoff(message){
+ $('handoff').hidden=false;
+ $('handoffNote').textContent=message;
+ $('hideLink').hidden=!addressHasPlan
+}
+function clearAddress(){
+ try{history.replaceState(null,'',location.pathname+location.search)}catch{return}
+ addressHasPlan=false;
+ $('handoff').hidden=true
+}
+function manualCopy(url){
+ panel('复制到浏览器','<p>长按下方链接，选择全选并复制，再粘贴到 Safari 或 Chrome 地址栏。</p><textarea id="transferText" readonly rows="3" aria-label="个人计划链接" spellcheck="false"></textarea><small>链接含当日计划和自选，仅在自己的设备上使用。</small>');
+ $('transferText').value=url;
+ $('transferText').focus();$('transferText').select()
+}
+async function transfer(){
+ const url=browserLink();
+ try{
+  await navigator.clipboard.writeText(url);
+  showHandoff('已复制，请粘贴到 Safari 或 Chrome 地址栏。链接含当日计划和自选，请勿转发。')
+ }catch{manualCopy(url)}
 }
 const allPools=pools(plan);
 let tab='market',group=viewPlan?'plan':'watch',afilter=plan.length||window.planEntry?'plan':'extra';
@@ -220,14 +258,14 @@ function edit(){
   const values=$('codes').value.split(/[\s，,、]+/).filter(Boolean).map(keyOf);
   if(values.some(v=>!v)||uniq(values).length>24){$('err').textContent='请检查代码格式和数量。';return false}
   watch=uniq(values);save('list',specText(watch,plan));selected=watch[0]||indexList[0];group='watch';
-  try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+  if(addressHasPlan)restorePrivateAddress();
   $$('[data-set]').forEach(x=>x.classList.toggle('active',x.dataset.set==='watch'));
   drawRows();detail();refresh();return true
  }
  $('commit').onclick=()=>{if(commit())$('panel').close()};
  $('share').onclick=async()=>{
   if(!commit())return;
-  const url=location.href.split('#')[0]+'#'+specText(watch,plan);
+  const url=browserLink();
   $('sharetext').value=url;$('sharetext').hidden=false;
   try{await navigator.clipboard.writeText(url);$('copymsg').textContent='已复制。请在可信设备上使用。'}catch{$('sharetext').select();$('copymsg').textContent='选中后复制上面的链接。'}
  };
@@ -236,7 +274,7 @@ function emptyPlan(){
  return '<div class="hint">'+(expired?'本期计划已过期。':'请用手机相机扫个人二维码，或粘贴完整个人链接。')+'<br><button class="minor" data-import="yes">导入计划</button></div>'
 }
 function importPlan(){
- panel('导入个人计划','<p>从 Mac 上的个人链接文件复制整行，粘贴到这里。请只在自己的设备上使用。</p><label for="entry">个人链接</label><textarea id="entry" rows="3" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="粘贴包含 # 后内容的完整链接"></textarea><p id="entryerr" role="status"></p><button id="applyplan" class="primary">载入计划</button>');
+ panel('导入个人计划','<p>回到扫码页，点顶部「复制到浏览器」，再把完整链接粘贴到这里。也可以使用 Mac 上的个人链接文件。</p><label for="entry">个人链接</label><textarea id="entry" rows="3" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="粘贴包含 # 后内容的完整链接"></textarea><p id="entryerr" role="status"></p><button id="applyplan" class="primary">载入计划</button>');
  $('applyplan').onclick=()=>{
   let url;
   try{url=new URL($('entry').value.trim())}catch{}
@@ -247,9 +285,15 @@ function importPlan(){
   }
   $('entry').value='';
   $('panel').close();
-  location.hash=url.hash;
+  if(location.hash===url.hash)location.reload();else location.hash=url.hash;
  }
 }
+$('transfer').hidden=!hasPlan;
+$('transfer').onclick=transfer;
+$('hideLink').onclick=clearAddress;
+restorePrivateAddress();
+if(addressHasPlan)showHandoff('链接含当日计划和自选，请勿转发。');
+else if(window.planEntry&&!hasPlan&&!expired&&!window.planSyncFailed)showHandoff('请回到扫码页点「复制到浏览器」，再将链接粘贴到浏览器地址栏。');
 $('recover').onclick=()=>{
  if(!hasPlan){importPlan();return}
  document.querySelector('[data-a=plan]').click();showPage('auction')

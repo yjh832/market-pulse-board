@@ -6,12 +6,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>观潮 · 沪深行情</title>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./screen.css?v=mobile4">
+<link rel="stylesheet" href="./screen.css?v=browser5">
 <script defer src="./engine.js"></script>
 <script defer src="./universe.js"></script>
 <script defer src="./market.js"></script>
 <script defer src="./auction.js?v=mobile4"></script>
-<script defer src="./personal.js?v=mobile4"></script>
+<script defer src="./personal.js?v=browser5"></script>
 </head>
 <body>
 <header><div class="bar wrap">
@@ -24,7 +24,8 @@
 <main class="wrap">
 <div class="status"><div><i id="lamp"></i><b id="mode">连接中</b><time id="clock"></time></div><small id="sync">获取行情中</small></div>
 <div role="status" id="daynote" class="callout">正在打开看板…</div><div role="status" id="failure" hidden></div>
-<div class="planbar" id="planbar" hidden><span id="planstate"></span><button id="recover" type="button" class="minor">导入计划</button><button id="retry" class="minor" hidden>重试</button></div>
+<div class="planbar" id="planbar" hidden><span id="planstate"></span><button id="recover" type="button" class="minor">导入计划</button><button id="transfer" type="button" class="primary" hidden>复制到浏览器</button><button id="retry" class="minor" hidden>重试</button></div>
+<div id="handoff" hidden><span id="handoffNote" role="status"></span><button id="hideLink" type="button" hidden>移除链接中的名单</button></div>
 <div id="indices" aria-label="市场指数"></div>
 <nav><button class="active" data-page="market">行情</button><button data-page="auction">开盘竞价</button><button data-page="feed">提醒记录 <em id="count">0</em></button></nav>
 <div id="market" class="page">

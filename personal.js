@@ -36,16 +36,18 @@
  const start=()=>{
   if(window.tideStarted)return;
   window.tideStarted=true;
-  const s=document.createElement('script');s.src='./board.js?v=mobile4';
+  const s=document.createElement('script');s.src='./board.js?v=browser5';
   s.onerror=()=>message('看板未能加载，请刷新重试。');
   document.head.appendChild(s);
  };
  let db,key;
  window.planEntry=openPlan||incoming;
+ window.planHandoff=!!(incoming&&today<=auctionDay);
+ window.hasSnapshot=!!fallback;
  window.planSource='';
  if(hash.has('watch'))window.initialWatch=parseSpec(location.hash).watch;
  if(fallback){
-  window.activePlan=snapshot.plan;window.planSource='扫码名单';
+  window.activePlan=snapshot.plan;window.planSource=pair?'扫码名单':'已导入';
   if(hash.has('names'))try{
    const names=JSON.parse(new TextDecoder().decode(bytes(hash.get('names'))));
    if(Array.isArray(names)&&names.length===snapshot.plan.length&&names.every(n=>typeof n==='string'&&n.length<30)){
@@ -64,7 +66,7 @@
    const opening=indexedDB.open('tide-personal-db',1);
    opening.onupgradeneeded=()=>opening.result.createObjectStore('links');
    db=await request(opening);
-   if(!pair&&(!hash.has('plan')||!dated))key=await request(db.transaction('links').objectStore('links').get('viewer'))
+   if(!pair&&!fallback)key=await request(db.transaction('links').objectStore('links').get('viewer'))
   }catch{}
   if(pair){
    if(!/^[a-zA-Z0-9_-]{43}$/.test(pair))throw Error('invalid link');
