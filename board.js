@@ -5,16 +5,30 @@ const hasSpec=/(watch|plan)=/.test(location.hash);
 const spec=parseSpec(hasSpec?location.hash:read('list',''));
 let watch=spec.watch.length||read('list',null)?spec.watch:(window.initialWatch||[]);
 let plan=nowCN().slice(0,8)>auctionDay?[]:(window.activePlan||spec.plan);
-if(window.activePlan)save('list',specText(watch,plan));
+if(window.activePlan||window.initialWatch?.length)save('list',specText(watch,plan));
+const nameStore='names:'+auctionDay;
+if(window.planNames)save(nameStore,window.planNames);
+const planNames=window.planNames||read(nameStore,{});
+const hasPlan=plan.length>0;
+const expired=nowCN().slice(0,8)>auctionDay;
+const planTitle='计划内'+(hasPlan?' '+plan.length:'');
+const viewPlan=hasPlan&&(window.planEntry||innerWidth<=760);
+const syncState=window.planSource||'本机缓存';
+$('planbar').hidden=false;
+$('planstate').textContent=expired?'计划已过期':hasPlan?dateOf(auctionDay)+' · '+syncState+' · '+plan.length+' 只':'本机未导入个人计划';
+$('recover').textContent=hasPlan?'查看计划':'导入计划';
+$('retry').hidden=!window.planSyncFailed;
+$('retry').onclick=()=>location.reload();
+document.querySelector('[data-a=plan]').textContent=planTitle;
 const planButton=document.querySelector('[data-set=plan]');
-planButton.textContent=nowCN().slice(0,8)>auctionDay?'计划过期':dateOf(auctionDay)+' 计划';
+planButton.textContent=expired?'计划过期':planTitle;
 if(hasSpec){
  save('list',specText(watch,plan));
  try{history.replaceState(null,'',location.pathname+location.search)}catch{}
 }
 const allPools=pools(plan);
-let tab='market',group='watch',afilter=plan.length?'plan':'extra';
-let selected=watch[0]||indexList[0], quotes={},flows={},data={}, loading=false, toastTimer,activeRequest=false,refreshCount=0;
+let tab='market',group=viewPlan?'plan':'watch',afilter=plan.length||window.planEntry?'plan':'extra';
+let selected=(viewPlan?plan[0]?.k:watch[0])||indexList[0], quotes={},flows={},data={}, loading=false, toastTimer,activeRequest=false,refreshCount=0;
 const events=read('events',[]), notices=new Set(events.map(e=>e.id).filter(Boolean));
 const snapKey='open:'+specText([],plan);
 const esc=safe;
@@ -22,7 +36,7 @@ const today=()=>nowCN().slice(0,8);
 const pageWindow=()=>!document.hidden;
 const tag=(x,c='')=>'<span class="tag '+c+'">'+esc(x)+'</span>';
 const metric=(label,v,c='')=>'<div><small>'+esc(label)+'</small><b class="'+c+'">'+esc(v)+'</b></div>';
-const name=k=>quotes[k]?.name||scanner.rows.get(k)?.n||priorSession.stocks.find(r=>r.k===k)?.n||k.slice(2);
+const name=k=>quotes[k]?.name||scanner.rows.get(k)?.n||planNames[k]||priorSession.stocks.find(r=>r.k===k)?.n||k.slice(2);
 const getText=async(url,charset='utf-8')=>{
  const a=new AbortController(),timer=setTimeout(()=>a.abort(),6500);
  try{const r=await fetch(url,{cache:'no-store',signal:a.signal,credentials:'omit',referrerPolicy:'no-referrer'});
@@ -57,12 +71,12 @@ function list(){
  if(group==='plan')return plan.map(r=>r.k);
  return uniq(ordered([...scanner.rows.values()]).filter(v=>v.group!=='计划内'&&v.volume).map(v=>v.k).concat(allPools.first.map(v=>v.k)));
 }
-function switchGroup(n){group=n;$$('[data-set]').forEach(b=>b.classList.toggle('active',b.dataset.set===group));drawRows();$('rows').scrollLeft=0;refresh()}
+function switchGroup(n){group=n;if(list().length&&!list().includes(selected)){selected=list()[0];detail()}$$('[data-set]').forEach(b=>b.classList.toggle('active',b.dataset.set===group));drawRows();$('rows').scrollLeft=0;refresh()}
 function drawRows(){
  $('rows').innerHTML=list().map(k=>{
   const q=quotes[k],c=cls(q?.pct);
   return '<button class="item '+(k===selected?'active':'')+'" data-symbol="'+k+'"><span class="name">'+esc(name(k))+'<small>'+k.toUpperCase()+'</small></span><span class="'+c+'">'+fmt(k,q?.px)+'</span><span class="chg '+c+'">'+pc(q?.pct)+'</span></button>'
- }).join('')||'<div class="hint">此设备还没有导入计划。请使用带名单的链接。</div>';
+ }).join('')||emptyPlan();
 }
 function pathFor(pts,w,h){
  if(!pts.length)return '';
@@ -146,10 +160,10 @@ function drawAuction(){
  $('auctiondate').textContent=shortDate(auctionDay)+' · 09:25–09:30 前';
  const x=nowCN(),when=x.slice(0,8)>auctionDay||(x.slice(0,8)===auctionDay&&secs(x)>=34200)?'竞价已结束，本机未采集的报价无法补齐。':currentWindow(x)?'正在分批核对竞价快照。':'开盘前请保持本页在前台。';
  $('aucmsg').textContent=when+' 有效报价 '+scanner.checked.size+' / '+all+'，量价命中 '+results.filter(r=>r.volume).length+' 只。';
- const scope=afilter==='broad'?'扩展主板 '+allPools.broad.length+' 只，含昨日未涨停股。仅列高开 3%–6% 且撮合金额达到 500 万元的标的。':afilter==='match'?'优先显示同时满足盘口条件的标的。五档不全时只标注量价。':afilter==='plan'?'按每只股票的计划高开区间筛选。':'昨日首板，已剔除计划内重复标的。';
+ const scope=afilter==='broad'?'扩展主板 '+allPools.broad.length+' 只，含昨日未涨停股。仅列高开 3%–6% 且撮合金额达到 500 万元的标的。':afilter==='match'?'优先显示同时满足盘口条件的标的。五档不全时只标注量价。':afilter==='plan'?hasPlan?'共 '+plan.length+' 只，按各自的预设高开区间筛选。':'当前浏览器未载入当日名单。':'昨日首板，已剔除计划内重复标的。';
  $('ascope').textContent=scope+(arr.length?' 本组命中 '+arr.filter(r=>r.volume).length+' 只。':'');
- const blank=afilter==='broad'?'本机暂未采集到符合开幅和金额要求的快照。':afilter==='match'?'暂时没有量价达标记录。':'请通过带有计划的链接打开。';
- $('atable').innerHTML=arr.map(v=>'<div class="auctionrow"><div><button class="minor" data-symbol="'+v.k+'">'+esc(v.n||name(v.k))+'</button><small>'+esc(v.group)+' · '+v.k.slice(2)+'</small></div>'+metric('高开区间',v.low+'% – '+v.high+'%')+metric('竞价开幅',pc(v.gap),cls(v.gap))+'<div>'+(v.tm?esc(clockOf(v.tm)+' · '+nfmt(v.money/1e4)+'万元 · '+(v.med?v.ratio.toFixed(2)+'%':'量待核'))+'<small>'+esc(v.why||'五档条件通过')+'</small>':esc('五日中位量 '+nfmt(v.med)+' 手'))+'</div><div>'+tag(v.state||'待核',v.volume?'match':v.state==='未达'?'miss':'')+'</div></div>').join('')||'<p class="hint">'+blank+'</p>';
+ const blank=afilter==='broad'?'本机暂未采集到符合开幅和金额要求的快照。':afilter==='match'?'暂时没有量价达标记录。':'';
+ $('atable').innerHTML=arr.map(v=>'<div class="auctionrow"><div><button class="minor" data-symbol="'+v.k+'">'+esc(v.n||name(v.k))+'</button><small>'+esc(v.group)+' · '+v.k.slice(2)+'</small></div>'+metric('高开区间',v.low+'% – '+v.high+'%')+metric('竞价开幅',pc(v.gap),cls(v.gap))+'<div>'+(v.tm?esc(clockOf(v.tm)+' · '+nfmt(v.money/1e4)+'万元 · '+(v.med?v.ratio.toFixed(2)+'%':'量待核'))+'<small>'+esc(v.why||'五档条件通过')+'</small>':esc('五日中位量 '+nfmt(v.med)+' 手'))+'</div><div>'+tag(v.state||'待核',v.volume?'match':v.state==='未达'?'miss':'')+'</div></div>').join('')||(blank?'<p class="hint">'+blank+'</p>':emptyPlan());
  $('explain').textContent='计划内 '+plan.length+' 只按各自开幅区间，计划外 '+allPools.first.length+' 只首板及 '+allPools.broad.length+' 只扩展主板按高开 3%–6%。撮合金额估算至少 500 万元，竞价量达到前五个交易日成交量中位数的 1.5%。扩展主板仅展示开幅和金额过线的标的。';
 }
 function drawEvents(){
@@ -159,7 +173,7 @@ function drawEvents(){
 function showPage(p){
  tab=p;$$('nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===tab));
  $$('.page').forEach(x=>x.hidden=x.id!==p);
- if(p==='auction')drawAuction();if(p==='market')detail();
+ if(p==='auction')drawAuction();if(p==='market'){detail();chart()}
 }
 function stat(ok,failed){
  const x=nowCN(),live=trading(x);
@@ -218,9 +232,31 @@ function edit(){
   try{await navigator.clipboard.writeText(url);$('copymsg').textContent='已复制。请在可信设备上使用。'}catch{$('sharetext').select();$('copymsg').textContent='选中后复制上面的链接。'}
  };
 }
+function emptyPlan(){
+ return '<div class="hint">'+(expired?'本期计划已过期。':'请用手机相机扫个人二维码，或粘贴完整个人链接。')+'<br><button class="minor" data-import="yes">导入计划</button></div>'
+}
+function importPlan(){
+ panel('导入个人计划','<p>从 Mac 上的个人链接文件复制整行，粘贴到这里。请只在自己的设备上使用。</p><label for="entry">个人链接</label><textarea id="entry" rows="3" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="粘贴包含 # 后内容的完整链接"></textarea><p id="entryerr" role="status"></p><button id="applyplan" class="primary">载入计划</button>');
+ $('applyplan').onclick=()=>{
+  let url;
+  try{url=new URL($('entry').value.trim())}catch{}
+  const h=new URLSearchParams(url?.hash.slice(1)||'');
+  const parsed=parseSpec(url?.hash||'');
+  if(!url||url.hostname!=='yjh832.github.io'||url.protocol!=='https:'||url.pathname!=='/market-pulse-board/'||(!/^[a-zA-Z0-9_-]{43}$/.test(h.get('pair')||'')&&!(parsed.plan.length&&parsed.plan.length===h.get('plan').split(',').length))){
+   $('entryerr').textContent='链接不完整或日期不匹配，请复制个人链接文件中的整行。';return
+  }
+  $('entry').value='';
+  $('panel').close();
+  location.hash=url.hash;
+ }
+}
+$('recover').onclick=()=>{
+ if(!hasPlan){importPlan();return}
+ document.querySelector('[data-a=plan]').click();showPage('auction')
+};
 function settings(){
  const capable='Notification' in window && window.isSecureContext;
- panel('提醒设置','<div class="detailtext"><p><b>网页内提醒始终开启</b><br>自选监测涨跌 3% 和 5%、5 分钟内变动 2%、触板与开板。竞价时全表量价命中会单独提醒。</p><p>连续采样约 6 分钟，比较近 1 分钟成交量速与前 5 分钟。放量至少 1.5 倍时，结合连续两次五档挂单确认冲高回落或放量突破。突破只计模拟观察。</p><p>各设备独立计算。切换到后台、锁屏或关闭页面可能停止更新，记录保存在本机。</p></div><button id="test" class="minor">测试页面提醒</button><button id="enable" class="primary">'+(read('notify',false)?'关闭系统通知':'启用系统通知')+'</button><small id="msg">'+(capable?'需授权当前浏览器发送通知。':'当前浏览器不支持系统通知，页面仍可提醒。')+'</small>');
+ panel('提醒设置','<div class="detailtext"><p><b>前台提醒已开启</b><br>交易时段每 15 秒左右检查一次。锁屏提醒需在 Mac 上另行绑定手机微信。<br>自选监测涨跌 3% 和 5%、5 分钟内变动 2%、触板与开板。竞价时全表量价命中会单独提醒。</p><p>连续采样约 6 分钟，比较近 1 分钟成交量速与前 5 分钟。放量至少 1.5 倍时，结合连续两次五档挂单确认冲高回落或放量突破。突破只计模拟观察。</p><p>各设备独立计算。切换到后台、锁屏或关闭页面可能停止更新，记录保存在本机。</p></div><button id="test" class="minor">测试页面提醒</button><button id="enable" class="primary">'+(read('notify',false)?'关闭系统通知':'启用系统通知')+'</button><small id="msg">'+(capable?'需授权当前浏览器发送通知。':'当前浏览器不支持系统通知，页面仍可提醒。')+'</small>');
  $('test').onclick=()=>{$('panel').close();emit('提醒测试','当前设备可以显示网页消息')};
  $('enable').onclick=async()=>{
   if(read('notify',false)){save('notify',false);$('panel').close();return}
@@ -235,6 +271,7 @@ function settings(){
 document.addEventListener('click',evt=>{
  const b=evt.target.closest('button');if(!b)return;
  const v=b.dataset;
+ if(v.import)importPlan();
  if(v.page)showPage(v.page);
  if(v.set)switchGroup(v.set);
  if(v.a){afilter=v.a;$$('[data-a]').forEach(x=>x.classList.toggle('active',x.dataset.a===afilter));drawAuction()}
@@ -245,7 +282,7 @@ document.addEventListener('click',evt=>{
  }
 });
 $('edit').onclick=$('add').onclick=edit;
-$('refresh').onclick=()=>{if(!trading(nowCN())&&window.activePlan){location.reload();return}refresh(true);scanner.scan()};
+$('refresh').onclick=()=>{if(!trading(nowCN())&&window.activePlan&&!window.planSyncFailed){location.reload();return}refresh(true);scanner.scan()};
 $('notify').onclick=settings;
 $('help').onclick=()=>panel('行情与规则','<div class="detailtext"><p>行情来自腾讯公开快照和分时数据。价格与成交量按交易所报价时间展示。盘中约每 15 秒检查，行情过期会暂停相关信号。五档委托可撤销。</p><p><b>冲高回落</b>　近 5 分钟高点较昨收涨 2% 后回落至少 1%，价格低于一分钟前，两次买量占比均不超过 40%。ETF 对应 1% 和 0.5%。</p><p><b>模拟加仓</b>　突破 5 分钟高点并高于日内均价，两次买量占比至少 60%。两种观察均需量速至少 1.5 倍，同向冷却 15 分钟。</p><p>竞价池只对应 '+shortDate(auctionDay)+'。收盘后不再把连续竞价量记作开盘量。页面不会执行委托。</p></div>');
 $('clear').onclick=()=>{if(confirm('清空此浏览器的提醒记录？')){events.splice(0);save('events',events);drawEvents()}};
@@ -253,6 +290,9 @@ window.addEventListener('resize',chart);
 document.addEventListener('visibilitychange',()=>{if(pageWindow()){refresh();scanner.scan()}});
 $('brand').onclick=e=>{e.preventDefault();showPage('market')};
 $$('[data-a]').forEach(b=>b.classList.toggle('active',b.dataset.a===afilter));
-stat();indices();drawRows();detail();drawEvents();drawAuction();refresh();scanner.scan();
+$$('[data-set]').forEach(b=>b.classList.toggle('active',b.dataset.set===group));
+stat();indices();drawRows();detail();drawEvents();drawAuction();
+if(viewPlan||(window.planEntry&&!hasPlan))showPage('auction');
+refresh();scanner.scan();
 setInterval(()=>{if(pageWindow()){$('clock').textContent=dateOf(nowCN())+' '+clockOf(nowCN());$('mode').textContent=phase(nowCN())}},1000);
 setInterval(()=>{if(pageWindow()){refreshCount++;if(trading(nowCN())||refreshCount%4===0)refresh();scanner.scan()}},15000);

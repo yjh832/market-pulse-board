@@ -6,12 +6,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>观潮 · 沪深行情</title>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./screen.css">
+<link rel="stylesheet" href="./screen.css?v=mobile4">
 <script defer src="./engine.js"></script>
 <script defer src="./universe.js"></script>
 <script defer src="./market.js"></script>
-<script defer src="./auction.js?v=2"></script>
-<script defer src="./personal.js"></script>
+<script defer src="./auction.js?v=mobile4"></script>
+<script defer src="./personal.js?v=mobile4"></script>
 </head>
 <body>
 <header><div class="bar wrap">
@@ -23,7 +23,8 @@
 </div></div></header>
 <main class="wrap">
 <div class="status"><div><i id="lamp"></i><b id="mode">连接中</b><time id="clock"></time></div><small id="sync">获取行情中</small></div>
-<div role="status" id="daynote" class="callout" hidden></div><div role="status" id="failure" hidden></div>
+<div role="status" id="daynote" class="callout">正在打开看板…</div><div role="status" id="failure" hidden></div>
+<div class="planbar" id="planbar" hidden><span id="planstate"></span><button id="recover" type="button" class="minor">导入计划</button><button id="retry" class="minor" hidden>重试</button></div>
 <div id="indices" aria-label="市场指数"></div>
 <nav><button class="active" data-page="market">行情</button><button data-page="auction">开盘竞价</button><button data-page="feed">提醒记录 <em id="count">0</em></button></nav>
 <div id="market" class="page">
