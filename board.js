@@ -1,0 +1,253 @@
+const $=id=>document.getElementById(id), $$=s=>Array.from(document.querySelectorAll(s));
+const save=(key,val)=>{try{localStorage.setItem('tide:'+key,JSON.stringify(val))}catch{}};
+const read=(key,d)=>{try{return JSON.parse(localStorage.getItem('tide:'+key))??d}catch{return d}};
+const hasSpec=/(watch|plan)=/.test(location.hash);
+const spec=parseSpec(hasSpec?location.hash:read('list',''));
+let watch=spec.watch,plan=spec.plan;
+if(hasSpec){
+ save('list',specText(watch,plan));
+ try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+}
+const allPools=pools(plan);
+let tab='market',group='watch',afilter=plan.length?'plan':'extra';
+let selected=watch[0]||indexList[0], quotes={},flows={},data={}, loading=false, toastTimer,activeRequest=false,refreshCount=0;
+const events=read('events',[]), notices=new Set(events.map(e=>e.id).filter(Boolean));
+const snapKey='open:'+specText([],plan);
+const esc=safe;
+const today=()=>nowCN().slice(0,8);
+const pageWindow=()=>!document.hidden;
+const tag=(x,c='')=>'<span class="tag '+c+'">'+esc(x)+'</span>';
+const metric=(label,v,c='')=>'<div><small>'+esc(label)+'</small><b class="'+c+'">'+esc(v)+'</b></div>';
+const name=k=>quotes[k]?.name||scanner.rows.get(k)?.n||priorSession.stocks.find(r=>r.k===k)?.n||k.slice(2);
+const getText=async(url,charset='utf-8')=>{
+ const a=new AbortController(),timer=setTimeout(()=>a.abort(),6500);
+ try{const r=await fetch(url,{cache:'no-store',signal:a.signal,credentials:'omit',referrerPolicy:'no-referrer'});
+ if(!r.ok)throw Error('网络异常');return new TextDecoder(charset).decode(await r.arrayBuffer())}finally{clearTimeout(timer)}
+};
+function toast(title,text=''){
+ const el=$('toast');el.innerHTML='<b>'+esc(title)+'</b>'+(text?'<small>'+esc(text)+'</small>':'');el.hidden=false;
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,5600)
+}
+function record(e){
+ if(e.id&&notices.has(e.id))return false;
+ if(e.id)notices.add(e.id);
+ events.unshift(e);if(events.length>120)events.pop();save('events',events);drawEvents();return true
+}
+function emit(title,info){
+ toast(title,info);
+ if(read('notify',false)&&'Notification' in window&&Notification.permission==='granted'){
+  try{new Notification(title,{body:info,icon:'./mark.svg'})}catch{}
+ }
+}
+const scanner=new Scanner(plan,getText,nowCN,s=>{
+ save(snapKey,s.data());const pending=[];
+ for(const item of ordered([...s.rows.values()]).filter(v=>v.volume)){
+  const e={id:auctionDay+item.k+'auction',k:item.k,time:item.tm,name:item.n,title:item.group+' · '+item.state,info:'高开 '+pc(item.gap)+' · '+nfmt(item.money/1e4)+' 万元 · 占五日中位量 '+item.ratio.toFixed(2)+'%'};
+  if(record(e))pending.push(item.n)
+ }
+ if(pending.length)emit('竞价命中 '+pending.length+' 只',pending.slice(0,6).join('、')+' · 查看提醒记录');
+ drawAuction();drawRows();
+},read(snapKey,{}));
+function list(){
+ if(group==='watch')return watch.length?watch:indexList;
+ if(group==='plan')return plan.map(r=>r.k);
+ return uniq(ordered([...scanner.rows.values()]).filter(v=>v.group!=='计划内'&&v.volume).map(v=>v.k).concat(allPools.first.map(v=>v.k)));
+}
+function switchGroup(n){group=n;$$('[data-set]').forEach(b=>b.classList.toggle('active',b.dataset.set===group));drawRows();$('rows').scrollLeft=0;refresh()}
+function drawRows(){
+ $('rows').innerHTML=list().map(k=>{
+  const q=quotes[k],c=cls(q?.pct);
+  return '<button class="item '+(k===selected?'active':'')+'" data-symbol="'+k+'"><span class="name">'+esc(name(k))+'<small>'+k.toUpperCase()+'</small></span><span class="'+c+'">'+fmt(k,q?.px)+'</span><span class="chg '+c+'">'+pc(q?.pct)+'</span></button>'
+ }).join('')||'<div class="hint">此设备还没有导入计划。请使用带名单的链接。</div>';
+}
+function pathFor(pts,w,h){
+ if(!pts.length)return '';
+ const hi=Math.max(...pts),lo=Math.min(...pts);
+ return pts.map((v,j)=>(j?'L':'M')+(j*w/Math.max(1,pts.length-1)).toFixed(1)+','+(h-3-(v-lo)*((h-6)/(hi-lo||1))).toFixed(1)).join(' ')
+}
+function indices(){
+ $('indices').innerHTML=indexList.map((k,j)=>{
+  const q=quotes[k],pts=(data[k]?.points||[]).map(v=>v.p),d=pathFor(pts,106,50);
+  const n=q?.name||['上证指数','深证成指','创业板指','科创50'][j];
+  return '<button class="index '+(selected===k?'chosen':'')+'" data-symbol="'+k+'"><div><small>'+esc(n)+'</small><strong>'+fmt(k,q?.px)+'</strong><div class="'+cls(q?.pct)+'"><span>'+pc(q?.pct)+'</span></div></div><svg class="spark '+cls(q?.pct)+'" viewBox="0 0 106 50" aria-hidden="true">'+(d?'<defs><linearGradient id="s'+j+'" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".19"/><stop offset="100%" stop-color="currentColor" stop-opacity=".01"/></linearGradient></defs><path d="'+d+' L106,50 L0,50 Z" fill="url(#s'+j+')"/><path d="'+d+'" fill="none" stroke="currentColor" stroke-width="1.6"/>':'')+'</svg></button>'
+ }).join('')
+}
+async function loadLine(k,force=false){
+ const q=quotes[k];if(!q||data[k]?.busy||!force&&data[k]?.date===q.time.slice(0,8)&&Date.now()-data[k].at<48000)return;
+ data[k]={...(data[k]||{}),busy:true};
+ try{
+  const raw=JSON.parse(await getText('https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+k));
+  const points=series(raw,k,q);
+  data[k]={date:q.time.slice(0,8),points,at:Date.now(),busy:false};
+ }catch{data[k].busy=false;data[k].at=0}
+ if(indexList.includes(k))indices();if(k===selected)chart()
+}
+function chart(){
+ const q=quotes[selected],pts=data[selected]?.date===q?.time.slice(0,8)?data[selected]?.points:null;
+ const el=$('chart'),mobile=window.innerWidth<740,W=mobile?375:720,H=mobile?225:274,L=mobile?47:54,R=W-10,B=H-67,base=H-23;
+ el.setAttribute('viewBox','0 0 '+W+' '+H);$('tooltip').hidden=true;
+ if(!q||!pts?.length){el.innerHTML='';$('empty').hidden=false;$('empty').textContent=data[selected]?.busy?'正在读取分时…':'暂无同日分时数据';return}
+ $('empty').hidden=true;
+ const max=Math.max(.002*q.prev,...pts.map(v=>Math.max(Math.abs(v.p-q.prev),v.a?Math.abs(v.a-q.prev):0)));
+ const maxV=Math.max(1,...pts.map(z=>z.v));
+ const x=i=>L+i*(R-L)/240,y=p=>12+(B-12)*(q.prev+max-p)/(max*2);
+ const line=f=>pts.filter(v=>v[f]>0).map((z,j)=>(j?'L':'M')+x(z.ix).toFixed(1)+' '+y(z[f]).toFixed(1)).join(' ');
+ let plot='<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#0a938e" stop-opacity=".18"/><stop offset="1" stop-color="#0a938e" stop-opacity=".015"/></linearGradient></defs>';
+ const text=(x,y,s,align='start')=>'<text x="'+x+'" y="'+y+'" font-size="'+(mobile?10:11)+'" text-anchor="'+align+'" fill="#718893">'+esc(s)+'</text>';
+ for(let i=-2;i<=2;i++){
+  const z=q.prev+i*max/2,cy=y(z);plot+='<path d="M'+L+' '+cy+' H'+R+'" stroke="'+(i?'#e6ecee':'#9aadb6')+'" stroke-dasharray="'+(i?'0':'4 4')+'"/>'+text(L-5,cy+3,z.toFixed(digits(selected)),'end');
+ }
+ for(const [j,t] of [[0,'09:30'],[60,'10:30'],[120,'11:30 / 13:00'],[180,'14:00'],[240,'15:00']]){
+  plot+='<path d="M'+x(j)+' 12 V'+base+'" stroke="#edf1f3"/>';
+  if(!mobile||j%120===0)plot+=text(x(j),H-4,t,j===0?'start':j===240?'end':'middle')
+ }
+ plot+='<path d="'+line('p')+' L'+x(pts.at(-1).ix)+' '+B+' L'+x(pts[0].ix)+' '+B+' Z" fill="url(#shade)"/>';
+ for(const z of ['p','a'])if(line(z))plot+='<path d="'+line(z)+'" stroke="'+(z==='p'?'#007f86':'#d09431')+'" fill="none" stroke-linejoin="round" stroke-width="'+(z==='p'?1.9:1.35)+'"/>';
+ plot+=pts.map((z,i)=>'<path d="M'+x(z.ix)+' '+base+' v-'+(z.v/maxV*34).toFixed(2)+'" stroke="'+(z.p>=(pts[i-1]?.p||q.prev)?'#e49395':'#65b9a6')+'" stroke-width="'+(mobile?1:2)+'"/>').join('');
+ el.innerHTML=plot+'<path id="cursor" stroke="#637a83" stroke-dasharray="3 3"/>';
+ el.onpointermove=el.onpointerdown=e=>{
+  const a=el.getBoundingClientRect(),i=(W*(e.clientX-a.left)/a.width-L)/(R-L)*240;
+  const v=pts.reduce((u,z)=>Math.abs(z.ix-i)<Math.abs(u.ix-i)?z:u);
+  const cx=x(v.ix);$('cursor').setAttribute('d','M'+cx+' 10 V'+base);
+  const f=$('tooltip');f.hidden=false;f.style.left=Math.max(0,Math.min(a.width-150,cx*a.width/W-48))+'px';f.textContent=v.t+'  '+fmt(q.k,v.p)+' 元  '+cash(v.v)+'手'
+ };
+ el.onpointerleave=()=>{$('tooltip').hidden=true;if($('cursor'))$('cursor').setAttribute('d','')}
+}
+function detail(){
+ const k=selected,q=quotes[k], stock=stockKey(k),ratio=flows[k]?.ratio;
+ $('label').innerHTML=esc(name(k))+'<small>'+k.toUpperCase()+'</small>';
+ $('price').className=cls(q?.pct);$('price').innerHTML=fmt(k,q?.px)+' <span>'+pc(q?.pct)+'</span>';
+ $('quoteTime').innerHTML=q?(dateOf(q.time)+' '+clockOf(q.time)+'<br>'+(recent(q,nowCN())?'最新快照':'最近行情')):'等待报价';
+ $('stats').innerHTML=[['今开',q?.op],['最高',q?.hi],['最低',q?.lo],['昨收',q?.prev]].map(([label,v])=>metric(label,fmt(k,v),cls(v-q?.prev))).join('')+metric('成交额',cash(q?.amount));
+ $('flow').innerHTML=metric('成交量（手）',cash(q?.v))+metric('日内均价',fmt(k,q?.avg))+metric('分钟量速',Number.isFinite(ratio)&&recent(q,nowCN())?ratio.toFixed(2)+' 倍':'—');
+ $('book').hidden=!stock;
+ if(stock){
+  const total=Math.max(1,...(q?.books||[]).map(x=>x[1]).filter(Number.isFinite));
+  const b=q?.bid;
+  let block='<div class="title"><b>五档盘口</b><small>买量占比 '+(b!=null?(b*100).toFixed(1)+'%':'待核')+'　单位 / 手</small></div>';
+  if(b!=null)block+='<div class="split"><div style="width:'+100*b+'%"></div></div>';
+  block+='<div class="books">';
+  for(let j=0;j<5;j++)for(let i=0;i<2;i++){
+   const [p,v]=q?.books?.[j+i*5]||[];
+   block+='<div class="depth" style="--wash:'+(i?'#e3f6ef':'#fcecec')+';--level:'+(Number.isFinite(v)?100*v/total:0)+'%"><small>'+(i?'卖':'买')+(j+1)+'</small><b class="'+cls(p-q?.prev)+'">'+fmt(k,p)+'</b><span>'+nfmt(v)+'</span></div>';
+  }
+  $('book').innerHTML=block+'</div>'
+ }
+ chart()
+}
+function drawAuction(){
+ const results=ordered([...scanner.rows.values()]),all=scanner.p.broad.length+scanner.p.selected.length;
+ const add=results.filter(v=>v.group==='扩展主板');
+ const arr=afilter==='match'?results.filter(v=>v.volume):afilter==='plan'?plan.map(v=>scanner.rows.get(v.k)||v):afilter==='broad'?add:allPools.first.map(v=>scanner.rows.get(v.k)||v);
+ $('auctiondate').textContent=shortDate(auctionDay)+' · 09:25–09:30 前';
+ const x=nowCN(),when=x.slice(0,8)>auctionDay||(x.slice(0,8)===auctionDay&&secs(x)>=34200)?'竞价已结束，本机未采集的报价无法补齐。':currentWindow(x)?'正在分批核对竞价快照。':'开盘前请保持本页在前台。';
+ $('aucmsg').textContent=when+' 有效报价 '+scanner.checked.size+' / '+all+'，量价命中 '+results.filter(r=>r.volume).length+' 只。';
+ const scope=afilter==='broad'?'扩展主板 '+allPools.broad.length+' 只，含昨日未涨停股。仅列高开 3%–6% 且撮合金额达到 500 万元的标的。':afilter==='match'?'优先显示同时满足盘口条件的标的。五档不全时只标注量价。':afilter==='plan'?'按每只股票的计划高开区间筛选。':'昨日首板，已剔除计划内重复标的。';
+ $('ascope').textContent=scope+(arr.length?' 本组命中 '+arr.filter(r=>r.volume).length+' 只。':'');
+ const blank=afilter==='broad'?'本机暂未采集到符合开幅和金额要求的快照。':afilter==='match'?'暂时没有量价达标记录。':'请通过带有计划的链接打开。';
+ $('atable').innerHTML=arr.map(v=>'<div class="auctionrow"><div><button class="minor" data-symbol="'+v.k+'">'+esc(v.n||name(v.k))+'</button><small>'+esc(v.group)+' · '+v.k.slice(2)+'</small></div>'+metric('高开区间',v.low+'% – '+v.high+'%')+metric('竞价开幅',pc(v.gap),cls(v.gap))+'<div>'+(v.tm?esc(clockOf(v.tm)+' · '+nfmt(v.money/1e4)+'万元 · '+(v.med?v.ratio.toFixed(2)+'%':'量待核'))+'<small>'+esc(v.why||'五档条件通过')+'</small>':esc('五日中位量 '+nfmt(v.med)+' 手'))+'</div><div>'+tag(v.state||'待核',v.volume?'match':v.state==='未达'?'miss':'')+'</div></div>').join('')||'<p class="hint">'+blank+'</p>';
+ $('explain').textContent='计划内 '+plan.length+' 只按各自开幅区间，计划外 '+allPools.first.length+' 只首板及 '+allPools.broad.length+' 只扩展主板按高开 3%–6%。撮合金额估算至少 500 万元，竞价量达到前五个交易日成交量中位数的 1.5%。扩展主板仅展示开幅和金额过线的标的。';
+}
+function drawEvents(){
+ $('count').textContent=events.length;
+ $('events').innerHTML=events.map(a=>'<div class="event"><time>'+esc(dateOf(a.time))+'<br>'+esc(clockOf(a.time))+'</time><div><b>'+esc(a.name)+' · '+esc(a.title)+'</b><div class="desc">'+esc(a.info)+'</div></div></div>').join('')||'<p class="hint">暂无提醒。盘中保持页面打开，触发后会在这里记录。</p>';
+}
+function showPage(p){
+ tab=p;$$('nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===tab));
+ $$('.page').forEach(x=>x.hidden=x.id!==p);
+ if(p==='auction')drawAuction();if(p==='market')detail();
+}
+function stat(ok,failed){
+ const x=nowCN(),live=trading(x);
+ $('mode').textContent=phase(x);$('clock').textContent=dateOf(x)+' '+clockOf(x);
+ $('lamp').className=failed?'off':live&&ok?'live':'';
+ if(ok!==undefined){
+  $('failure').hidden=!failed;
+  $('failure').textContent=failed||'';
+  $('sync').textContent=failed?'行情待核':live?'每 15 秒刷新':'最近检查 '+clockOf(x)
+ }
+}
+async function refresh(force=false){
+ if(loading)return;loading=true;$('refresh').disabled=true;
+ try{
+  const ks=uniq([...indexList,...watch,...plan.map(r=>r.k),selected,...(group==='extra'?list():[])]);
+  const result={};
+  for(const chunk of pieces(ks,95)){
+   try{Object.assign(result,decodeQuotes(await getText(qurl(chunk),'gbk'),chunk))}catch{}
+  }
+  const x=nowCN();const rows=[];
+  for(const [k,q] of Object.entries(result)){
+   if(quotes[k]?.time>q.time)continue;quotes[k]=q;
+   if(watch.includes(k)){
+    flows[k]??=new Signal();
+    for(const e of flows[k].feed(q,x)){
+     e.id=e.k+e.time+e.type;e.info=fmt(k,e.px)+' 元 · '+pc(e.pct)+' · '+e.info;
+     if(record(e))rows.push(e)
+    }
+   }
+  }
+  if(rows.length)emit(rows[0].name+' · '+rows[0].title,rows[0].info+(rows.length>1?' · 共 '+rows.length+' 条':''));
+  const missing=ks.filter(k=>!result[k]||trading(x)&&!recent(result[k],x));
+  stat(Object.keys(result).length>0,missing.length?missing.length+' 只行情未更新，请核对报价时间。点击右上角刷新重试。':'');
+  indices();drawRows();detail();if(tab==='auction')drawAuction();
+  for(const k of uniq([selected,...indexList]))loadLine(k,force);
+ }finally{loading=false;$('refresh').disabled=false}
+}
+function panel(title,html){
+ $('paneltitle').textContent=title;$('content').innerHTML=html;$('panel').showModal()
+}
+function edit(){
+ panel('管理自选','<label for="codes" class="field">沪深股票或场内基金代码</label><textarea rows="3" id="codes" placeholder="输入六位代码，空格或逗号分隔">'+watch.map(x=>x.slice(2)).join(' ')+'</textarea><small>最多 24 只。自选与计划保存在当前浏览器，点击复制链接可在其他设备打开。拿到链接的人也能读到代码和竞价参数。</small><div id="err" class="err"></div><button id="commit" class="primary">保存自选</button><button id="share" class="minor">复制跨设备链接</button><input type="text" id="sharetext" hidden readonly><small id="copymsg"></small>');
+ function commit(){
+  const values=$('codes').value.split(/[\s，,、]+/).filter(Boolean).map(keyOf);
+  if(values.some(v=>!v)||uniq(values).length>24){$('err').textContent='请检查代码格式和数量。';return false}
+  watch=uniq(values);save('list',specText(watch,plan));selected=watch[0]||indexList[0];group='watch';
+  try{history.replaceState(null,'','#'+specText(watch,plan))}catch{}
+  $$('[data-set]').forEach(x=>x.classList.toggle('active',x.dataset.set==='watch'));
+  drawRows();detail();refresh();return true
+ }
+ $('commit').onclick=()=>{if(commit())$('panel').close()};
+ $('share').onclick=async()=>{
+  if(!commit())return;
+  const url=location.href.split('#')[0]+'#'+specText(watch,plan);
+  $('sharetext').value=url;$('sharetext').hidden=false;
+  try{await navigator.clipboard.writeText(url);$('copymsg').textContent='已复制。请在可信设备上使用。'}catch{$('sharetext').select();$('copymsg').textContent='选中后复制上面的链接。'}
+ };
+}
+function settings(){
+ const capable='Notification' in window && window.isSecureContext;
+ panel('提醒设置','<div class="detailtext"><p><b>网页内提醒始终开启</b><br>自选监测涨跌 3% 和 5%、5 分钟内变动 2%、触板与开板。竞价时全表量价命中会单独提醒。</p><p>连续采样约 6 分钟，比较近 1 分钟成交量速与前 5 分钟。放量至少 1.5 倍时，结合连续两次五档挂单确认冲高回落或放量突破。突破只计模拟观察。</p><p>各设备独立计算。切换到后台、锁屏或关闭页面可能停止更新，记录保存在本机。</p></div><button id="test" class="minor">测试页面提醒</button><button id="enable" class="primary">'+(read('notify',false)?'关闭系统通知':'启用系统通知')+'</button><small id="msg">'+(capable?'需授权当前浏览器发送通知。':'当前浏览器不支持系统通知，页面仍可提醒。')+'</small>');
+ $('test').onclick=()=>{$('panel').close();emit('提醒测试','当前设备可以显示网页消息')};
+ $('enable').onclick=async()=>{
+  if(read('notify',false)){save('notify',false);$('panel').close();return}
+  if(!capable){$('msg').textContent='请保持页面在前台接收提醒。';return}
+  try{
+   const result=await Notification.requestPermission();
+   if(result==='granted'){new Notification('观潮 · 通知测试',{body:'当前设备已授权。请保持网页在前台。'});save('notify',true);$('panel').close();return}
+  }catch{}
+  $('msg').textContent='系统通知不可用。请检查浏览器权限，页面内提醒仍然开启。'
+ };
+}
+document.addEventListener('click',evt=>{
+ const b=evt.target.closest('button');if(!b)return;
+ const v=b.dataset;
+ if(v.page)showPage(v.page);
+ if(v.set)switchGroup(v.set);
+ if(v.a){afilter=v.a;$$('[data-a]').forEach(x=>x.classList.toggle('active',x.dataset.a===afilter));drawAuction()}
+ if(v.symbol){
+  selected=v.symbol;showPage('market');drawRows();indices();
+  if(!quotes[selected])refresh();else loadLine(selected,true);
+  if(innerWidth<760&&b.closest('#atable'))$('detail').scrollIntoView()
+ }
+});
+$('edit').onclick=$('add').onclick=edit;$('refresh').onclick=()=>{refresh(true);scanner.scan()};
+$('notify').onclick=settings;
+$('help').onclick=()=>panel('行情与规则','<div class="detailtext"><p>行情来自腾讯公开快照和分时数据。价格与成交量按交易所报价时间展示。盘中约每 15 秒检查，行情过期会暂停相关信号。五档委托可撤销。</p><p><b>冲高回落</b>　近 5 分钟高点较昨收涨 2% 后回落至少 1%，价格低于一分钟前，两次买量占比均不超过 40%。ETF 对应 1% 和 0.5%。</p><p><b>模拟加仓</b>　突破 5 分钟高点并高于日内均价，两次买量占比至少 60%。两种观察均需量速至少 1.5 倍，同向冷却 15 分钟。</p><p>竞价池只对应 '+shortDate(auctionDay)+'。收盘后不再把连续竞价量记作开盘量。页面不会执行委托。</p></div>');
+$('clear').onclick=()=>{if(confirm('清空此浏览器的提醒记录？')){events.splice(0);save('events',events);drawEvents()}};
+window.addEventListener('resize',chart);
+document.addEventListener('visibilitychange',()=>{if(pageWindow()){refresh();scanner.scan()}});
+$('brand').onclick=e=>{e.preventDefault();showPage('market')};
+$$('[data-a]').forEach(b=>b.classList.toggle('active',b.dataset.a===afilter));
+stat();indices();drawRows();detail();drawEvents();drawAuction();refresh();scanner.scan();
+setInterval(()=>{if(pageWindow()){$('clock').textContent=dateOf(nowCN())+' '+clockOf(nowCN());$('mode').textContent=phase(nowCN())}},1000);
+setInterval(()=>{if(pageWindow()){refreshCount++;if(trading(nowCN())||refreshCount%4===0)refresh();scanner.scan()}},15000);

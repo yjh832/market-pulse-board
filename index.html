@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c2b38"><meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>观潮 · 沪深行情</title>
+<link rel="icon" href="./mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./screen.css">
+<script defer src="./engine.js"></script>
+<script defer src="./universe.js"></script>
+<script defer src="./market.js"></script>
+<script defer src="./auction.js"></script>
+<script defer src="./board.js"></script>
+</head>
+<body>
+<header><div class="bar wrap">
+<a id="brand" href="./"><img src="./mark.svg" width="36" height="36" alt="">观潮 <span>沪深行情</span></a>
+<div class="tools">
+<button id="refresh" aria-label="立即刷新" title="立即刷新"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></svg></button>
+<button id="notify" title="提醒设置"><svg viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20q2 3 4 0"/></svg><span>提醒</span></button>
+<button id="edit">管理自选</button>
+</div></div></header>
+<main class="wrap">
+<div class="status"><div><i id="lamp"></i><b id="mode">连接中</b><time id="clock"></time></div><small id="sync">获取行情中</small></div>
+<div role="status" id="failure" hidden></div>
+<div id="indices" aria-label="市场指数"></div>
+<nav><button class="active" data-page="market">行情</button><button data-page="auction">开盘竞价</button><button data-page="feed">提醒记录 <em id="count">0</em></button></nav>
+<div id="market" class="page">
+<section class="card listpane">
+<div class="switch"><button data-set="watch" class="active">自选</button><button data-set="plan">今日计划</button><button data-set="extra">计划外</button></div>
+<div class="cols"><span>名称 / 代码</span><span>最新价</span><span>涨跌幅</span></div>
+<div id="rows"></div>
+<button id="add" class="flat">＋ 编辑观察名单</button>
+</section>
+<div class="right">
+<section class="card detail" id="detail">
+<div class="rowtitle"><div><div id="label"></div><div id="price"></div></div><small id="quoteTime">等待报价</small></div>
+<div id="stats"></div>
+<div class="chart-head"><b>分时走势</b><div><i class="key"></i>价格 <i class="key av"></i>均价</div></div>
+<div id="plot"><svg id="chart" viewBox="0 0 720 274" role="img" aria-label="日内分时价格及成交量"></svg><div id="empty">等待分时数据</div><div id="tooltip" hidden></div></div>
+<div id="flow"></div>
+</section>
+<section id="book" class="card"></section>
+</div>
+</div>
+<section id="auction" class="page card" hidden>
+<div class="title"><h2>开盘竞价</h2><small id="auctiondate"></small></div>
+<div id="aucmsg" class="callout"></div>
+<div class="filters"><button data-a="plan" class="active">计划内</button><button data-a="extra">计划外首板</button><button data-a="broad">扩展主板</button><button data-a="match">仅看命中</button></div>
+<div id="ascope" class="scope"></div><div id="atable"></div>
+<details open><summary>筛选口径</summary><p id="explain"></p><p>五档买量占买卖总量至少 50%，前两档买量占前两档买卖总量至少 45%，单档最大买量占五档委买不超过 70%。盘口是撮合后快照，挂单可能撤销。五档不全时仍提示量价达标。缺竞价成交或五日量时不报命中。</p></details>
+</section>
+<section id="feed" class="page card" hidden>
+<div class="title"><h2>提醒记录</h2><button class="minor" id="clear">清空本机记录</button></div>
+<p class="note">每台设备根据自己收到的行情判断。这里只保留此浏览器最近 120 条记录。</p>
+<div id="events"></div>
+</section>
+<footer><span>北京时间 · 腾讯公开行情，可能延迟</span><button id="help">数据与提醒规则 ↗</button></footer>
+</main>
+<dialog id="panel"><form method="dialog" class="title"><h2 id="paneltitle"></h2><button class="close" aria-label="关闭">×</button></form><div id="content"></div></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+</body></html>
