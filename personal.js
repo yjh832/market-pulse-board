@@ -58,7 +58,7 @@
   window.tideStarted=true;
   window.hasWriteKey=!!writeKey;
   TideImports.accept();
-  const s=document.createElement('script');s.src='./board.js?v=streak1';
+  const s=document.createElement('script');s.src='./board.js?v=gold2';
   s.onload=()=>{
    installUpdates(version);
    if(window.personalSaved||key&&window.syncedWatch)TideLive.start(key,writeKey);
@@ -173,7 +173,7 @@
    if(device)button.textContent='复制双向绑定链接';
    button.onclick=()=>{
     if(!confirm(device?'此私人链接允许其他设备修改计划和自选。只粘贴到本人常用浏览器或主屏幕观潮，切勿转发。':'复制的私人链接可让另一浏览器持续查看今后的计划和自选。只粘贴到自己的浏览器，请勿转发。'))return;
-    const dest=new URL(location.pathname,location.origin);dest.search=device?'?view=market&rev=streak1':'?view=plan&rev=streak1';dest.hash='pair='+pair+(device?'&device='+device:'');
+    const dest=new URL(location.pathname,location.origin);dest.search=device?'?view=market&rev=gold2':'?view=plan&rev=gold2';dest.hash='pair='+pair+(device?'&device='+device:'');
     const done=()=>message('已复制私人绑定链接。粘贴到常用浏览器的地址栏，显示「自动同步已开启」后收藏首页。');
     const manual=()=>{const box=document.getElementById('pairText');box.hidden=false;box.value=dest.href;box.focus();box.select();message('长按下方链接，复制到自己的常用浏览器。');setTimeout(()=>{box.value='';box.hidden=true},60000)};
     if(navigator.clipboard?.writeText)navigator.clipboard.writeText(dest.href).then(done,manual);else manual()

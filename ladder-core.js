@@ -2,13 +2,13 @@
 // Shared by the foreground page and the paired computer. Prices are integer fen.
 const TideStreak=(()=>{
  const main=(k,n)=>/^(sh60[0135]|sz00[0123])\d{3}$/.test(k)&&typeof n==='string'&&!!n.trim()&&!/ST|退|^[NC*]/i.test(n.trim());
- const valid=d=>d&&/^20\d{6}$/.test(d.day)&&/^20\d{6}$/.test(d.prior)&&d.prior<d.day&&
+ const valid=d=>d&&d.version===2&&/^20\d{6}$/.test(d.day)&&/^20\d{6}$/.test(d.prior)&&d.prior<d.day&&
   d.study?.end<=d.prior&&Array.isArray(d.rows)&&d.rows.length<=1000&&new Set(d.rows.map(r=>r.k)).size===d.rows.length&&
   d.rows.every(r=>main(r.k,r.n)&&Number.isInteger(r.p)&&r.p>0&&Number.isInteger(r.h)&&r.h>0);
  const windowAt=(d,x)=>typeof x==='string'&&/^\d{12}[0-5]\d$/.test(x)&&x.slice(0,8)===d.day&&x.slice(8)>='092500'&&x.slice(8)<'093000';
  const limit=p=>Math.floor((110*p+50)/100);
  function accept(d,r,a){
-  return r.h>=2&&a&&windowAt(d,a.tm)&&a.k===r.k&&a.prev===r.p&&Number.isInteger(a.o)&&a.o>=Math.floor((90*r.p+50)/100)&&a.o<=limit(r.p)&&
+  return r.h>=1&&a&&windowAt(d,a.tm)&&a.k===r.k&&a.prev===r.p&&Number.isInteger(a.o)&&a.o>=Math.floor((90*r.p+50)/100)&&a.o<=limit(r.p)&&
    Number.isFinite(a.v)&&a.v>0&&a.v<1e9&&(a.bid===null||Number.isFinite(a.bid)&&a.bid>=0&&a.bid<=1)
  }
  function capture(d,r,q,x){
@@ -20,38 +20,49 @@ const TideStreak=(()=>{
   const a={k:r.k,prev:r.p,tm:q.time,o:Math.round(q.op*100),v:q.v,bid:full&&Number.isFinite(q.bid)?q.bid:null};
   if(accept(d,r,a))return a
  }
- const bands=['收盘形态','低开','平开至不足 2%','高开 2% 至不足 5%','高开 5% 至涨停前','涨停开盘'];
- function evaluate(r,a){
-  const z={r,a,ref:r.refs?.[0],band:0,rank:0,score:0,why:[]};
-  if(!a)return z;
-  const top=a.o===limit(r.p),gap=100*(a.o/r.p-1);
-  const band=top?5:1+[100,102,105].filter(t=>a.o*100>=r.p*t).length;
-  const ratio=r.med>0?100*a.v/r.med:null,money=a.o*a.v;
-  const ref=r.refs?.[band],s=ref?.s,goal=r.h<5?2:1,b=r.base;
-  const why=z.why;
-  if(top)why.push('涨停开，排队成交难');
-  if(band<3)why.push('开幅不足 2%');
-  if(!r.med)why.push('五日量待核');
-  else if(ratio<1.5)why.push('竞价量偏低');
-  if(money<5e6)why.push('撮合额不足 500 万');
-  if(a.bid===null)why.push('五档不全');
-  else if(a.bid<.5)why.push('买量占比不足一半');
-  if(!s||!b)why.push('历史数据待核');
-  else if(s[0]<20)why.push('相似样本不足 20 条');
-  else{
-   z.score=s[goal]/s[0];
-   if(s[1]*b[0]<b[1]*s[0])why.push('晋级比例低于同板高');
-   if(goal===2&&s[2]*b[0]<b[2]*s[0])why.push('到五板比例低于同板高');
-   const peer=ref.bandBase;
-   if(peer?.[0]&&s[goal]*peer[0]<peer[goal]*s[0])why.push('目标比例低于同开幅组')
+ const pool=d=>{
+  const set=new Set();
+  for(const r of d.rows)if(r.h>=2){set.add(r.k);for(const k of r.theme?.peers||[])set.add(k)}
+  return d.rows.filter(r=>set.has(r.k))
+ };
+ function view(r,a){
+  const band=!a?0:a.o===limit(r.p)?5:1+[100,102,105].filter(t=>a.o*100>=r.p*t).length;
+  return {r,a,band,ratio:a&&r.med?100*a.v/r.med:null,money:a?a.o*a.v:0,gap:a?100*(a.o/r.p-1):null}
+ }
+ function score(z,peers,proxy=false){
+  const {r,a,band,ratio,money}=z,t=r.theme,ref=r.refs?.[band];
+  if(!t||!ref||!r.med||!r.f||!t.peers.length)return -1;
+  const s=ref.s,goal=r.h<5?2:1,b=r.base,group=ref.bandBase;
+  if(s[0]<20||!b?.[0]||!group?.[0]||s[1]*b[0]<b[1]*s[0]||s[goal]*b[0]<b[goal]*s[0])return -1;
+  if(a){
+   if(band<3||band===5||s[goal]*group[0]<group[goal]*s[0])return -1;
+   if(!proxy&&(ratio<1.5||money<5e6||a.bid===null||a.bid<.5))return -1;
+   if(peers.length<Math.max(2,Math.ceil(t.peers.length*.6))||peers.filter(p=>p.o>p.prev).length*2<peers.length)return -1
   }
-  if(!why.length)z.rank=1;
-  return Object.assign(z,{ratio,money,ref,gap,band})
+  // Shrink small cohorts toward the comparable group. This is an ordering score, not a probability.
+  const target=(s[goal]+20*group[goal]/group[0])/(s[0]+20);
+  const next=(s[1]+20*group[1]/group[0])/(s[0]+20);
+  const support=a?peers.filter(p=>p.o>p.prev).length/peers.length:0;
+  return target*.75+next*.25+.003*Math.min(35,t.heat)+.04*support
  }
- function ordered(d,map){
-  return d.rows.filter(r=>r.h>=2).map(r=>evaluate(r,accept(d,r,map[r.k])?map[r.k]:null))
-   .sort((a,b)=>b.rank-a.rank||(a.rank&&b.rank?(a.r.h>=5)-(b.r.h>=5)||b.score-a.score||b.ratio-a.ratio:0)||b.r.h-a.r.h||a.r.first-b.r.first||a.r.k.localeCompare(b.r.k))
+ function best(list){
+  return list.filter(z=>z.score>=0).sort((u,v)=>v.score-u.score||v.r.h-u.r.h||u.r.first-v.r.first||u.r.k.localeCompare(v.r.k))[0]?.r.k||null
  }
- return {valid,main,windowAt,accept,capture,evaluate,ordered,bands}
+ function close(d){
+  return best(d.rows.filter(r=>r.h>=2).map(r=>{const z=view(r,null);z.score=score(z,[]);return z}))
+ }
+ function review(d,raw,proxy=false){
+  const map={};
+  for(const r of pool(d))if(accept(d,r,raw?.[r.k]))map[r.k]=raw[r.k];
+  const list=d.rows.filter(r=>r.h>=2).map(r=>{
+   const z=view(r,map[r.k]);
+   z.peers=(r.theme?.peers||[]).map(k=>map[k]).filter(Boolean);
+   z.score=z.a?score(z,z.peers,proxy):-1;
+   return z
+  });
+  const valid=list.filter(z=>z.a).length,complete=valid===list.length;
+  return {list,valid,complete,choice:complete?best(list):null}
+ }
+ return {valid,main,windowAt,accept,capture,review,close,pool,limit}
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=TideStreak;
