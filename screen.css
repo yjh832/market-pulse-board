@@ -46,3 +46,12 @@
 .shotToggle{margin-top:10px;font-weight:400}
 #editShot{display:block;width:100%;min-height:44px}
 @media(max-width:380px){.shotActions button{font-size:13px;padding-inline:8px}.shotRow label{font-size:13px}}
+
+#syncDetail,#lineTime{font-size:12px;line-height:1.5;color:#425f6e;margin:4px 0 9px}
+#syncDetail:empty,#lineTime:empty{display:none}
+#retryChart{padding:6px 9px;font-size:12px;min-height:34px}
+.chart-head{flex-wrap:wrap;gap:5px;margin-bottom:4px}
+#detail{scroll-margin-top:10px}
+@media(max-width:390px){.chart-head div{font-size:11px}nav button{padding-inline:7px}}
+
+#syncDetail{color:#17685e}#pushStatus{margin:8px 0;overflow-wrap:anywhere}#resolveLive{font-size:12px}

@@ -45,18 +45,23 @@ function decodeQuotes(src,requested) {
  }
  return result;
 }
+// A minute response has one session. The historical endpoint returns an array.
 function series(o,k,q){
- const raw=o?.data?.[k]?.data;
- if(!raw||String(raw.date).replace(/\D/g,'')!==q.time.slice(0,8)||!Array.isArray(raw.data))return [];
- let points=[],vol=0;
+ const pack=o?.data?.[k]?.data;
+ const raw=(Array.isArray(pack)?pack:[pack]).find(r=>String(r?.date).replace(/\D/g,'')===q.time.slice(0,8));
+ if(!Array.isArray(raw?.data))return [];
+ const points=[];
+ let vol=0,last='';
  for(const row of raw.data){
-  const [t,p,v,m]=row.split(/\s+/);
-  if(!/^\d{4}$/.test(t)||!(+p>0&&+v>=0))continue;
+  if(typeof row!=='string')continue;
+  const [t,p,v,m]=row.trim().split(/\s+/);
+  if(!/^\d\d[0-5]\d$/.test(t)||t<=last||t>q.time.slice(8,12)||!Number.isFinite(+p)||+p<=0||
+     !Number.isFinite(+v)||+v<vol||+v<=0)continue;
   const s=+t.slice(0,2)*60 + +t.slice(2),ix=s>=570&&s<=690?s-570:s>=780&&s<=900?s-660:-1;
-  if(ix<0||t>q.time.slice(8,12))continue;
+  if(ix<0)continue;
   const a=+m/(+v*100);
-  points.push({ix,t:t.slice(0,2)+':'+t.slice(2),p:+p,v:Math.max(0,+v-vol),a:stockKey(k)&&a>0&&a>=q.lo-.002&&a<=q.hi+.002?a:null});
-  vol=+v
+  points.push({ix,t,p:+p,v:+v-vol,a:stockKey(k)&&a>0&&a>=q.lo-.002&&a<=q.hi+.002?a:null});
+  vol=+v;last=t
  }
  return points
 }

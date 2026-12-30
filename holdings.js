@@ -89,7 +89,7 @@ const HoldingImport=(()=>{
  }
  function review(rows,names,old,apply,failed){
   const root=id('shotReview');
-  root.innerHTML='<p class="localHint">仅更新本机自选和竞价对比。请核对代码，尤其是 ETF 简称。图片、金额和数量不保存。</p>'+
+  root.innerHTML='<p class="localHint">请核对代码，尤其是 ETF 简称。双向绑定后只同步名单，截图、金额与数量留在本机，不上传。</p>'+
    '<div id="shotRows"></div><form id="shotManual"><input type="text" id="shotCode" autocomplete="off" inputmode="numeric" placeholder="补录六位代码" maxlength="6" aria-label="补录六位代码"><button class="minor">补录</button></form>'+
    '<div id="shotError" role="alert" class="err"></div>'+
    '<label class="shotToggle"><input type="checkbox" id="shotReplace">移除截图中未选到的旧自选</label><div id="shotDiff" aria-live="polite"></div>'+

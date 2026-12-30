@@ -48,7 +48,9 @@ const TideImports=(()=>{
     }else if(next.base<floorDay||next.base===floorDay&&(today>auctionDay||next.target&&next.target!==auctionDay)){
      messages.push('T1 与观潮的交易日期不符，原计划未变。请核对收盘日后再发送。')
     }else{
-     localStorage.setItem(PLAN,JSON.stringify(next));d=next
+     localStorage.setItem(PLAN,JSON.stringify(next));d=next;
+     if(window.hasWriteKey)TideLive.queue('plan',next);
+     else messages.push('本机已接收。要同步到手机，请在发送端打开一次私人双向绑定入口。')
     }
    }catch{messages.push('接收失败，原计划未变。请允许浏览器保存网站数据。')}
   }
@@ -73,14 +75,16 @@ const TideImports=(()=>{
    box.append(line)
   };
   messages.forEach(m=>add(m));
-  if(window.tidePlan)add('T1 计划 '+window.tidePlan.items.length+' 只 · 本浏览器优先，交易日更换后失效。','取消本机计划',()=>{
-   if(!confirm('取消本机 T1 计划并重新读取已绑定的计划？自选不变。'))return;
+  if(window.tidePlan)add('T1 计划 '+window.tidePlan.items.length+' 只 · 交易日更换后失效。',window.hasWriteKey?'恢复默认计划':'取消本机计划',()=>{
+   if(!confirm(window.hasWriteKey?'所有配对设备将恢复默认计划，自选不变。继续？':'取消本机 T1 计划并重新读取已绑定的计划？自选不变。'))return;
+   if(window.hasWriteKey)TideLive.queue('plan',null);
    erase(PLAN);localStorage.setItem('tide:list',JSON.stringify(specText(watch,[])));
    location.replace(location.pathname+'?view=plan')
   });
   const m=localWatch();
-  if(m)add('本机自选 '+m.codes.length+' 只 · 可用「复制当日名单」带到其他设备。',window.syncedWatch?'恢复同步自选':'',()=>{
-   if(!confirm('用已绑定的最新自选替换本机自选？计划不变。'))return;
+  if(m)add('自选 '+m.codes.length+(window.hasWriteKey?' 只 · 查看上方实时连接状态。':' 只 · 本机修改需要双向绑定才能发给其他设备。'),window.syncedWatch?'恢复同步自选':'',()=>{
+   if(!confirm(window.hasWriteKey?'所有配对设备将恢复默认自选，计划不变。继续？':'用已绑定的最新自选替换本机自选？计划不变。'))return;
+   if(window.hasWriteKey)TideLive.queue('watch',null);
    erase(LOCAL);erase('tide:watchRelease');erase('tide:watchDate');location.replace(location.pathname+'?view=watch')
   });
   box.hidden=!box.childElementCount;

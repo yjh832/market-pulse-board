@@ -4,16 +4,19 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c2b38"><meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="tide-release" content="mobile2">
 <title>观潮 · 沪深行情</title>
+<link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./screen.css?v=bridge1">
-<script defer src="./engine.js"></script>
+<link rel="stylesheet" href="./screen.css?v=mobile2">
+<script defer src="./engine.js?v=mobile2"></script>
 <script defer src="./universe.js?v=20261231"></script>
 <script defer src="./market.js?v=20261231"></script>
-<script defer src="./auction.js?v=bridge1"></script>
-<script defer src="./imports.js?v=bridge1"></script>
-<script defer src="./holdings.js?v=bridge1"></script>
-<script defer src="./personal.js?v=bridge1"></script>
+<script defer src="./auction.js?v=mobile2"></script>
+<script defer src="./imports.js?v=mobile2"></script>
+<script defer src="./holdings.js?v=mobile2"></script>
+<script defer src="./live.js?v=mobile2"></script>
+<script defer src="./personal.js?v=mobile2"></script>
 </head>
 <body>
 <header><div class="bar wrap">
@@ -32,8 +35,9 @@
 <div id="localStatus" class="callout" role="status" hidden></div>
 <textarea id="pairText" autocomplete="off" spellcheck="false" aria-label="仅本人使用的绑定链接" readonly hidden></textarea>
 <div id="handoff" hidden><span id="handoffNote" role="status"></span><button id="hideLink" type="button" hidden>移除链接中的名单</button></div>
+<button class="minor" id="resolveLive" type="button" hidden>核对同步</button><div id="syncDetail" aria-live="polite"></div>
 <div id="indices" aria-label="市场指数"></div>
-<nav><button class="active" data-page="market">行情</button><button data-page="auction">开盘竞价</button><button data-page="feed">提醒记录 <em id="count">0</em></button></nav>
+<nav><button class="active" data-page="market">行情 · 分时</button><button data-page="auction">开盘竞价</button><button data-page="feed">提醒记录 <em id="count">0</em></button></nav>
 <div id="market" class="page">
 <section class="card listpane">
 <div class="switch"><button data-set="watch" class="active">自选</button><button data-set="plan">今日计划</button><button data-set="extra">计划外</button></div>
@@ -45,8 +49,8 @@
 <section class="card detail" id="detail">
 <div class="rowtitle"><div><div id="label"></div><div id="price"></div></div><small id="quoteTime">等待报价</small></div>
 <div id="stats"></div>
-<div class="chart-head"><b>分时走势</b><div><i class="key"></i>价格 <i class="key av"></i>均价</div></div>
-<div id="plot"><svg id="chart" viewBox="0 0 720 274" role="img" aria-label="日内分时价格及成交量"></svg><div id="empty">等待分时数据</div><div id="tooltip" hidden></div></div>
+<div class="chart-head"><b>分时走势</b><button type="button" class="minor" id="retryChart">刷新分时</button><div><i class="key"></i>价格 <i class="key av"></i>均价</div></div>
+<div id="lineTime" role="status"></div><div id="plot"><svg id="chart" viewBox="0 0 720 274" role="img" aria-label="日内分时价格及成交量"></svg><div id="empty">等待分时数据</div><div id="tooltip" hidden></div></div>
 <div id="flow"></div>
 </section>
 <section id="book" class="card"></section>
@@ -61,10 +65,10 @@
 </section>
 <section id="feed" class="page card" hidden>
 <div class="title"><h2>提醒记录</h2><button class="minor" id="clear">清空本机记录</button></div>
-<p class="note">每台设备根据自己收到的行情判断。这里只保留此浏览器最近 120 条记录。</p>
+<p class="note">“主机”标记的是后台监测记录。恢复连接后补齐当日及上一交易日最近的记录。此浏览器最多保留 120 条。</p>
 <div id="events"></div>
 </section>
-<footer><span>北京时间 · 腾讯公开行情，可能延迟</span><button id="help">数据与提醒规则 ↗</button></footer>
+<footer><span>观潮 2.1 · 北京时间 · 腾讯公开行情，可能延迟</span><button id="help">数据与提醒规则 ↗</button></footer>
 </main>
 <dialog id="panel"><form method="dialog" class="title"><h2 id="paneltitle"></h2><button class="close" aria-label="关闭">×</button></form><div id="content"></div></dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>
