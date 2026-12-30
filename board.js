@@ -4,10 +4,11 @@ const read=(key,d)=>{try{return JSON.parse(localStorage.getItem('tide:'+key))??d
 const spec=parseSpec(read('list',''));
 const previousWatchVersion=read('watchDate','');
 const synced=window.syncedWatch;
-const useSynced=synced&&(synced.asof===previousWatchVersion&&synced.id!==read("watchRelease",null)||synced.asof>previousWatchVersion||!read('list',null)||window.watchEntry&&window.watchVersion===synced.asof&&previousWatchVersion!==synced.asof);
-const importWatch=window.initialWatch&&(!read('list',null)||window.watchVersion>previousWatchVersion||!synced&&window.watchVersion===previousWatchVersion&&(window.watchEntry||window.hasSnapshot));
-let watch=useSynced?synced.codes:importWatch?window.initialWatch:spec.watch;
-const watchVersion=useSynced?synced.asof:importWatch?window.watchVersion:previousWatchVersion;
+let localWatch=TideImports.localWatch();
+const useSynced=!localWatch&&synced&&(synced.asof===previousWatchVersion&&synced.id!==read("watchRelease",null)||synced.asof>previousWatchVersion||!read('list',null)||window.watchEntry&&window.watchVersion===synced.asof&&previousWatchVersion!==synced.asof);
+const importWatch=!localWatch&&window.initialWatch&&(!read('list',null)||window.watchVersion>previousWatchVersion||!synced&&window.watchVersion===previousWatchVersion&&(window.watchEntry||window.hasSnapshot));
+let watch=localWatch?localWatch.codes:useSynced?synced.codes:importWatch?window.initialWatch:spec.watch;
+let watchVersion=localWatch?localWatch.asof:useSynced?synced.asof:importWatch?window.watchVersion:previousWatchVersion;
 if(watchVersion)save('watchDate',watchVersion);
 if(synced)save('watchRelease',synced.id);
 let plan=nowCN().slice(0,8)>auctionDay?[]:(window.activePlan||spec.plan);
@@ -35,6 +36,7 @@ function browserLink(){
  const url=new URL(location.pathname,location.origin);
  url.search=hasPlan&&!window.watchEntry?'?view=plan&rev=6':'?view=watch&rev=6';
  let fragment=(hasPlan?specText(watch,plan):'watch='+watch.join(','))+(watchVersion?'&wv='+watchVersion:'');
+ if(localWatch||window.tidePlan)fragment+='&local=1'+(watch.length?'&manual=1':'');
  const names=plan.map(v=>planNames[v.k]||quotes[v.k]?.name||priorSession.stocks.find(s=>s.k===v.k)?.n||'');
  if(names.length&&names.every(x=>typeof x==='string'&&x&&x.length<30)){
   const buf=new TextEncoder().encode(JSON.stringify(names));
@@ -45,7 +47,7 @@ function browserLink(){
 }
 let addressHasPlan=false;
 function restorePrivateAddress(){
- if(!window.planHandoff||(!hasPlan&&!watch.length))return;
+ if(localWatch||window.tidePlan||!window.planHandoff||(!hasPlan&&!watch.length))return;
  try{
   history.replaceState(null,'',browserLink());
   addressHasPlan=true;
@@ -83,7 +85,7 @@ const today=()=>nowCN().slice(0,8);
 const pageWindow=()=>!document.hidden;
 const tag=(x,c='')=>'<span class="tag '+c+'">'+esc(x)+'</span>';
 const metric=(label,v,c='')=>'<div><small>'+esc(label)+'</small><b class="'+c+'">'+esc(v)+'</b></div>';
-const name=k=>quotes[k]?.name||scanner.rows.get(k)?.n||planNames[k]||priorSession.stocks.find(r=>r.k===k)?.n||k.slice(2);
+const name=k=>quotes[k]?.name||scanner.rows.get(k)?.n||localWatch?.names?.[k]||planNames[k]||priorSession.stocks.find(r=>r.k===k)?.n||k.slice(2);
 const getText=async(url,charset='utf-8')=>{
  const a=new AbortController(),timer=setTimeout(()=>a.abort(),6500);
  try{const r=await fetch(url,{cache:'no-store',signal:a.signal,credentials:'omit',referrerPolicy:'no-referrer'});
@@ -107,7 +109,7 @@ function emit(title,info){
 const scanner=new Scanner(plan,getText,nowCN,s=>{
  save(snapKey,s.data());const pending=[];
  for(const item of ordered([...s.rows.values()]).filter(v=>v.volume)){
-  const e={id:auctionDay+item.k+'auction',k:item.k,time:item.tm,name:item.n,title:item.group+' · '+item.state,info:'高开 '+pc(item.gap)+' · '+nfmt(item.money/1e4)+' 万元 · 占五日中位量 '+item.ratio.toFixed(2)+'%'};
+  const e={id:auctionDay+item.k+'auction',k:item.k,time:item.tm,name:item.n,title:item.group+' · '+item.state,info:'开幅 '+pc(item.gap)+' · '+nfmt(item.money/1e4)+' 万元 · 占五日中位量 '+item.ratio.toFixed(2)+'%'};
   if(record(e))pending.push(item.n)
  }
  if(pending.length)emit('竞价命中 '+pending.length+' 只',pending.slice(0,6).join('、')+' · 查看提醒记录');
@@ -239,6 +241,8 @@ function updateHeld(){
 
 function drawAuction(){
  $('auctiondate').textContent=shortDate(auctionDay)+' · 09:25–09:30 前';
+ const custom=plan[0]?.rules;
+ $('bookRules').hidden=afilter==='hold'||!!custom&&afilter==='plan';
  if(afilter==="hold"){heldView();return}
  const results=ordered([...scanner.rows.values()]),all=scanner.p.broad.length+scanner.p.selected.length;
  const add=results.filter(v=>v.group==='扩展主板');
@@ -250,6 +254,11 @@ function drawAuction(){
  $('ascope').textContent=scope+(arr.length?' 本组命中 '+arr.filter(r=>r.volume).length+' 只。':'');
  const blank=afilter==='broad'?'本机暂未采集到符合开幅和金额要求的快照。':afilter==='match'?'暂时没有量价达标记录。':'';
  $('atable').innerHTML=arr.map(v=>'<div class="auctionrow"><div><button class="minor" data-symbol="'+v.k+'">'+esc(v.n||name(v.k))+'</button><small>'+esc(v.group)+' · '+v.k.slice(2)+'</small></div>'+metric('高开区间',v.low+'% – '+v.high+'%')+metric('竞价开幅',pc(v.gap),cls(v.gap))+'<div>'+(v.tm?esc(clockOf(v.tm)+' · '+nfmt(v.money/1e4)+'万元 · '+(v.med?v.ratio.toFixed(2)+'%':'量待核'))+'<small>'+esc(v.why||'五档条件通过')+'</small>':esc('五日中位量 '+nfmt(v.med)+' 手'))+'</div><div>'+tag(v.state||'待核',v.volume?'match':v.state==='未达'?'miss':'')+'</div></div>').join('')||(blank?'<p class="hint">'+blank+'</p>':emptyPlan());
+ if(custom&&afilter==='plan'){
+  const r=custom;
+  $('explain').textContent='按 T1 的开幅与支撑、突破价核对，涨停开盘不计入。撮合至少 '+r.money+' 万元，占昨量至少 '+r.volume+'%，高开达到 '+r.strong+'% 时至少 '+r.strongVol+'%，占五日中位量至少 '+r.normal+'%。五档买量至少 '+r.buy+'%，前两档至少 '+r.near+'%，单档至多 '+r.single+'%。盘口不全时待核。风险筛选取自发送时的 T1 名单。';
+  return
+ }
  $('explain').textContent='计划内 '+plan.length+' 只按各自开幅区间，计划外 '+allPools.first.length+' 只首板及 '+allPools.broad.length+' 只扩展主板按高开 3%–6%。撮合金额估算至少 500 万元，竞价量达到前五个交易日成交量中位数的 1.5%。扩展主板仅展示开幅和金额过线的标的。';
 }
 function drawEvents(){
@@ -301,15 +310,58 @@ async function refresh(force=false){
 function panel(title,html){
  $('paneltitle').textContent=title;$('content').innerHTML=html;$('panel').showModal()
 }
+function applyWatch(keys,names={}){
+ const codes=uniq(keys);
+ if(codes.length>24||codes.some(k=>!stockKey(k)))return false;
+ try{localWatch=TideImports.setWatch(codes,{...localWatch?.names,...names})}catch{return false}
+ watch=codes;watchVersion=localWatch.asof;
+ save('watchDate',watchVersion);save('list',specText(watch,plan));
+ if(addressHasPlan)clearAddress();
+ if(!watch.length&&afilter==='hold'){
+  afilter='plan';$$('[data-a]').forEach(b=>b.classList.toggle('active',b.dataset.a==='plan'))
+ }
+ updateHeld();TideImports.status();
+ document.querySelector('[data-set=watch]').textContent=watch.length?'自选 '+watch.length:'自选';
+ if(!hasPlan||window.watchEntry)$('planstate').textContent=watchSummary();
+ $('transfer').hidden=!hasPlan&&!watch.length;
+ selected=watch[0]||indexList[0];group='watch';
+ $$('[data-set]').forEach(x=>x.classList.toggle('active',x.dataset.set==='watch'));
+ drawRows();detail();drawAuction();refresh();return true
+}
+// A second tab may have received a newer local plan, or a revised watchlist.
+let otherTabChanged=false;
+function readOtherTab(){
+ if(otherTabChanged&&!document.hidden&&!$('panel').open){
+  otherTabChanged=false;
+  if(location.hash)clearAddress();
+  location.reload()
+ }
+}
+window.addEventListener('storage',e=>{
+ if(!['tide:manual-watch','tide:t1-plan'].includes(e.key))return;
+ otherTabChanged=true;readOtherTab()
+});
+document.addEventListener('visibilitychange',readOtherTab);
+$('panel').addEventListener('close',readOtherTab);
+$('importShot').disabled=false;
+$('importShot').onclick=()=>$('holdingFiles').click();
+$('holdingFiles').onchange=e=>{
+ const files=Array.from(e.target.files||[]);e.target.value='';
+ if(!files.length)return;
+ HoldingImport.read(files,[...watch],(next,names)=>{
+  if(!applyWatch(next,names))return false;
+  showPage('market');toast('已更新本机自选 '+watch.length+' 只','已加入开盘竞价对比，计划保持不变');return true
+ })
+};
 function edit(){
- panel('管理自选','<label for="codes" class="field">沪深股票或场内基金代码</label><textarea rows="3" id="codes" placeholder="输入六位代码，空格或逗号分隔">'+watch.map(x=>x.slice(2)).join(' ')+'</textarea><small>最多 24 只。自选与计划保存在当前浏览器，点击复制链接可在其他设备打开。拿到链接的人也能读到代码和竞价参数。</small><div id="err" class="err"></div><button id="commit" class="primary">保存自选</button><button id="share" class="minor">复制跨设备链接</button><input type="text" id="sharetext" hidden readonly><small id="copymsg"></small>');
+ panel('管理自选','<button type="button" class="minor" id="editShot">导入持仓截图</button><label for="codes" class="field">沪深股票或场内基金代码</label><textarea rows="3" id="codes" placeholder="输入六位代码，空格或逗号分隔">'+watch.map(x=>x.slice(2)).join(' ')+'</textarea><small>最多 24 只。自选与计划保存在当前浏览器，点击复制链接可在其他设备打开。拿到链接的人也能读到代码和竞价参数。</small><div id="err" class="err"></div><button id="commit" class="primary">保存自选</button><button id="share" class="minor">复制跨设备链接</button><input type="text" id="sharetext" hidden readonly><small id="copymsg"></small>');
+ $('editShot').onclick=()=>$('holdingFiles').click();
  function commit(){
   const values=$('codes').value.split(/[\s，,、]+/).filter(Boolean).map(keyOf);
   if(values.some(v=>!v)||uniq(values).length>24){$('err').textContent='请检查代码格式和数量。';return false}
-  watch=uniq(values);if(!watch.length&&afilter==='hold')afilter='plan';updateHeld();document.querySelector('[data-set=watch]').textContent=watch.length?'自选 '+watch.length:'自选';save('list',specText(watch,plan));selected=watch[0]||indexList[0];group='watch';
-  if(!hasPlan||window.watchEntry)$('planstate').textContent=watchSummary();$('transfer').hidden=!hasPlan&&!watch.length;if(addressHasPlan)restorePrivateAddress();
-  $$('[data-set]').forEach(x=>x.classList.toggle('active',x.dataset.set==='watch'));
-  drawRows();detail();refresh();return true
+  if(uniq(values).join(',')===watch.join(','))return true;
+  if(!applyWatch(values)){$('err').textContent='浏览器未能保存自选。';return false}
+  return true
  }
  $('commit').onclick=()=>{if(commit())$('panel').close()};
  $('share').onclick=async()=>{
@@ -391,7 +443,7 @@ document.addEventListener('visibilitychange',()=>{if(pageWindow()){refresh();sca
 $('brand').onclick=e=>{e.preventDefault();showPage('market')};
 $$('[data-a]').forEach(b=>b.classList.toggle('active',b.dataset.a===afilter));
 $$('[data-set]').forEach(b=>b.classList.toggle('active',b.dataset.set===group));
-updateHeld();stat();indices();drawRows();detail();drawEvents();drawAuction();
+TideImports.status();updateHeld();stat();indices();drawRows();detail();drawEvents();drawAuction();
 if(viewPlan||(window.planEntry&&!hasPlan&&!watch.length&&!expired))showPage('auction');
 refresh();scanner.scan();
 setInterval(()=>{if(pageWindow()){$('clock').textContent=dateOf(nowCN())+' '+clockOf(nowCN());$('mode').textContent=phase(nowCN())}},1000);

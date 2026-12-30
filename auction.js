@@ -7,18 +7,30 @@ const nfmt=x=>Number.isFinite(x)?Math.round(x).toLocaleString('zh-CN'):'—';
 const uniq=xs=>Array.from(new Set(xs));
 const floorDay=priorSession.prior,auctionDay=priorSession.day;
 const shortDate=x=>x.slice(0,4)+'-'+x.slice(4,6)+'-'+x.slice(6,8);
+const ruleNames=['money','normal','volume','strong','strongVol','buy','near','single'];
+const paramString=rules=>ruleNames.map(k=>rules[k]).join(',');
 function parseSpec(value){
  const h=new URLSearchParams(value.replace(/^#/,''));
  const watch=uniq((h.get('watch')||'').split(',').filter(stockKey)).slice(0,24);
  const plan=new Map();
+ const params=h.get('rules')?.split(',').map(Number);
+ const rules=params&&Object.fromEntries(ruleNames.map((k,i)=>[k,params[i]]));
+ if(rules&&(params.length!==ruleNames.length||!TideImports.validRules(rules)))return {watch,plan:[]};
  if(h.get('v')===auctionDay)for(const piece of (h.get('plan')||'').split(',').slice(0,500)){
-  const [k,l,u,m,p]=piece.split('.').map(x=>x.replace('_','.'));
-  if(stockKey(k)&&+l>0&&+u>=+l&&+u<=20&&+m>0&&+m<=1e9&&+p>=1&&+p<=1e7)
-   plan.set(k,{k,low:+l,high:+u,med:+m,price:+p/100,group:'计划内'});
+  const [k,l,u,m,p,lots,floor,trigger]=piece.split('.').map(x=>x.replace('_','.'));
+  if(!stockKey(k)||!l||!u||!(+l>=-20&&+u>=+l&&+u<=20&&+m>0&&+m<=1e9&&+p>=1&&+p<=1e7))continue;
+  if(rules&&!(+lots>0&&+lots<=1e9&&+floor>=0&&+floor<=1e5&&+trigger>=0&&+trigger<=1e5))continue;
+  const extra=rules?{lots:+lots,floor:+floor,trigger:+trigger,rules}:{};
+  plan.set(k,{k,low:+l,high:+u,med:+m,price:+p/100,group:'计划内',...extra});
  }
  return {watch,plan:[...plan.values()]};
 }
-function specText(watch,plan){return 'v='+auctionDay+'&watch='+watch.join(',')+'&plan='+plan.map(x=>[x.k,x.low,x.high,x.med,Math.round(x.price*100)].map(v=>String(v).replace('.','_')).join('.')).join(',')}
+function specText(watch,plan){
+ const rules=plan[0]?.rules;
+ const list=plan.map(x=>[x.k,x.low,x.high,x.med,Math.round(x.price*100),...(rules?[x.lots,x.floor,x.trigger]:[])]
+  .map(v=>String(v).replace('.','_')).join('.')).join(',');
+ return 'v='+auctionDay+'&watch='+watch.join(',')+'&plan='+list+(rules?'&rules='+paramString(rules):'')
+}
 function pools(plan){
  const owned=new Set(plan.map(v=>v.k));
  const first=priorSession.stocks.filter(v=>!owned.has(v.k)).map(v=>({...v,group:'计划外首板'}));
@@ -35,25 +47,37 @@ function auctionResult(x,q){
  const cents=Math.round(q.op*100),prev=Math.round(q.prev*100),gap=100*(cents/prev-1);
  const money=cents*q.v;
  const prices=cents*100>=prev*(100+x.low)-.000001&&cents*100<=prev*(100+x.high)+.000001;
+ const t=x.rules;
+ const r=t||{money:500,normal:1.5,buy:50,near:45,single:70};
  const checked=!x.price||Math.abs(x.price-q.prev)<.001;
- const minVol=x.med>0?Math.ceil(x.med*15/1000):null;
- const minMoney=Math.ceil(5000000/cents);
+ const minVol=x.med>0?Math.ceil(x.med*r.normal/100-1e-8):null;
+ const minMoney=Math.ceil(r.money*10000/cents-1e-8);
+ const required=t?(+gap.toFixed(6)>=r.strong?r.strongVol:r.volume):0;
+ const minYesterday=t?Math.ceil(x.lots*required/100-1e-8):0;
  const level=q.books.slice(0,5).map(r=>r[1]), ask=q.books.slice(5).map(r=>r[1]);
  const b=sum(level.slice(0,2)),a=sum(ask.slice(0,2));
  const b2=b>0&&a>0?b/(b+a):null;
  const single=sum(level)>0?Math.max(...level)/sum(level):null;
- const full=[q.bid,b2,single].every(v=>Number.isFinite(v)&&v>=0&&v<=1);
- const goodBook=full&&q.bid>=.5&&b2>=.45&&single<=.7;
- const volume=prices&&checked&&minVol!==null&&q.v>=minVol&&money>=5e6;
+ const full=[q.bid,b2,single].every(v=>Number.isFinite(v)&&v>=0&&v<=1)&&(!t||
+  q.books.length===10&&q.books.every(([px,size],i,book)=>px>0&&size>0&&
+    (i===0||(i<5?px<book[i-1][0]:i===5?px>book[0][0]:px>book[i-1][0])))&&q.books[9][0]<=q.up+.005);
+ const goodBook=full&&q.bid>=r.buy/100&&b2>=r.near/100&&single<=r.single/100;
  const why=[];
  if(!checked)why.push('昨收不一致');
  if(!prices)why.push('开幅超出区间');
- if(money<5000000)why.push('不足500万元');
+ if(money<r.money*10000)why.push('不足'+r.money+'万元');
  if(minVol==null)why.push('五日量待核');
- else if(q.v<minVol)why.push('竞价量偏低');
- if(volume&&!goodBook)why.push(!full?'五档不全':(q.bid<.5?'五档偏弱':b2<.45?'前两档偏弱':'买盘过于集中'));
- const state=!checked?'待核':!prices||money<5000000?'未达':!minVol?'待核':!volume?'未达':goodBook?'盘口达标':'量价达标';
- return {k:x.k,n:q.name,group:x.group,low:x.low,high:x.high,med:x.med,tm:q.time,price:q.op,gap,v:q.v,money,ratio:x.med?q.v/x.med*100:0,min:Math.max(minMoney,minVol||0),bid:q.bid,b2,single,state,volume,goodBook,why:why.join(' · ')};
+ else if(q.v<minVol)why.push('五日量占比偏低');
+ if(t&&q.v<minYesterday)why.push('占昨量不足 '+required+'%');
+ const invalid=t&&(!(q.up>q.prev)||q.op>=q.up-.001||q.op<x.floor||
+   q.amount>0&&Math.abs(q.amount-money)>Math.max(20000,money*.02));
+ if(invalid)why.push(q.op<x.floor?'低于支撑价':q.op>=q.up-.001?'涨停开盘':'报价待核');
+ const liquid=prices&&checked&&!invalid&&minVol!==null&&q.v>=minVol&&money>=r.money*10000&&q.v>=minYesterday;
+ if(liquid&&!goodBook)why.push(!full?'五档不全':(q.bid<r.buy/100?'五档偏弱':b2<r.near/100?'前两档偏弱':'买盘过于集中'));
+ if(liquid&&t&&q.op<=x.trigger)why.push('未越过突破价');
+ const volume=liquid&&(!t||goodBook&&q.op>x.trigger);
+ const state=!checked||!minVol?'待核':!liquid?'未达':t&&!full?'待核':t&&!volume?'仅观察':goodBook?'盘口达标':'量价达标';
+ return {k:x.k,n:q.name,group:x.group,low:x.low,high:x.high,med:x.med,tm:q.time,price:q.op,gap,v:q.v,money,ratio:x.med?q.v/x.med*100:0,min:Math.max(minMoney,minVol||0,minYesterday),bid:q.bid,b2,single,state,volume,goodBook,why:why.join(' · ')};
 }
 function medianVolume(data,k){
  const bars=data?.data?.[k]?.day||data?.data?.[k]?.qfqday||[];

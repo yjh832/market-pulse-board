@@ -55,26 +55,46 @@
  const start=()=>{
   if(window.tideStarted)return;
   window.tideStarted=true;
-  const s=document.createElement('script');s.src='./board.js?v=hold8';
+  TideImports.accept();
+  const s=document.createElement('script');s.src='./board.js?v=bridge1';
   s.onload=()=>installUpdates(version);
   s.onerror=()=>message('看板未能加载，请刷新重试。');
   document.head.appendChild(s);
  };
  let db,key;
  window.planEntry=openPlan||incoming;
- window.planHandoff=!!incoming;
- window.hasSnapshot=!!fallback;
+ window.planHandoff=!!incoming&&!hash.has('local');
  window.planSource='';
- if(hash.has('watch'))window.initialWatch=parseSpec(location.hash).watch;
- if(fallback){
-  window.activePlan=snapshot.plan;window.planSource=pair?'扫码名单':'已导入';
-  if(hash.has('names'))try{
-   const names=JSON.parse(new TextDecoder().decode(bytes(hash.get('names'))));
-   if(Array.isArray(names)&&names.length===snapshot.plan.length&&names.every(n=>typeof n==='string'&&n.length<30)){
-    window.planNames=Object.fromEntries(snapshot.plan.map((r,i)=>[r.k,names[i]]))
+ let names=[];
+ if(fallback&&hash.has('names'))try{
+  const parsed=JSON.parse(new TextDecoder().decode(bytes(hash.get('names'))));
+  if(Array.isArray(parsed)&&parsed.length===snapshot.plan.length&&parsed.every(n=>typeof n==='string'&&n.length<30))names=parsed;
+ }catch{}
+ if(hash.get('local')==='1'&&!pair){
+  const incomingWatch=parseSpec(location.hash).watch;
+  const withPlan=valid&&fallback;
+  const withWatch=hash.has('manual')&&incomingWatch.length&&incomingWatch.length===hash.get('watch').split(',').length&&localVersion&&localVersion<=today;
+  if(withPlan||withWatch){
+   const label=withWatch&&withPlan?'自选和竞价计划':withWatch?'自选':'竞价计划';
+   if(confirm('用本人分享的名单更新本机'+label+'？请仅接受来自自己设备的链接。')){
+    try{
+     if(withWatch)TideImports.setWatch(incomingWatch,{});
+     if(withPlan&&!hash.has('rules')){window.activePlan=snapshot.plan;window.planSource='已导入'}
+     if(withPlan&&hash.has('rules')){
+      const items=snapshot.plan.map(({rules,group,...v},i)=>({...v,n:names[i]||v.k.slice(2)}));
+      const data={v:1,base:floorDay,target:auctionDay,at:Date.now(),items,rules:snapshot.plan[0].rules};
+      if(TideImports.valid(data))localStorage.setItem('tide:t1-plan',JSON.stringify(data));
+     }
+    }catch{message('浏览器未能保存名单，请检查存储权限。')}
    }
-  }catch{}
+  }
  }
+ window.hasSnapshot=!!fallback;
+ if(!hash.has('local')&&hash.has('watch'))window.initialWatch=parseSpec(location.hash).watch;
+ if(fallback&&!hash.has('local')){
+  window.activePlan=snapshot.plan;window.planSource=pair?'扫码名单':'已导入';
+ }
+ if(window.activePlan&&names.length)window.planNames=Object.fromEntries(snapshot.plan.map((r,i)=>[r.k,names[i]]));
  if(incoming||hash.has('watch'))trim();
  if(pair||openPlan)message('正在核对 '+dateOf(auctionDay)+' 的个人计划…');
  // A second scan can reuse the already open browser tab.
