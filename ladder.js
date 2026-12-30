@@ -32,7 +32,7 @@ const TideLadder=(()=>{
  function receive(packet){
   if(!packet)return;
   if(packet.market&&(!data||packet.market.day>data.day||packet.market.day===data.day&&packet.market.prior>data.prior)&&acceptData(packet.market))paint();
-  if(packet.day===data?.day&&Object.hasOwn(packet,'locked')){
+  if(packet.day===data?.day&&Object.prototype.hasOwnProperty.call(packet,'locked')){
    sync={day:packet.day,locked:packet.locked,latest:packet.latest,final:packet.final};
    save('ladder:locked:v2',sync)
   }
@@ -42,7 +42,7 @@ const TideLadder=(()=>{
   if(request||!force&&Date.now()-lastLoad<60000)return request;
   lastLoad=Date.now();
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
-  request=fetch('./ladder-data.json?v=gold2-'+floorDay,{cache:'no-store',credentials:'omit',signal:ctrl.signal})
+  request=fetch('./ladder-data.json?v=gold3-'+floorDay,{cache:'no-store',credentials:'omit',signal:ctrl.signal})
    .then(r=>{if(!r.ok)throw Error();return r.json()})
    .then(d=>{
     if(data&&(d.day<data.day||d.day===data.day&&sync))return;
@@ -102,7 +102,9 @@ const TideLadder=(()=>{
   if(r.k!==d.choice)return '';
   const t=r.theme;
   if(!t)return '';
-  const desc=d.pre?'同题材 '+(t.peers.length+1)+' 只涨停':'量价及板块联动通过';
+  const z=d.review.list.find(z=>z.r.k===r.k);
+  const sparse=z?.a&&r.refs?.[z.band]?.s?.[0]<20;
+  const desc=d.pre?'同题材 '+(t.peers.length+1)+' 只涨停':(sparse?'分组交叉复核':'量价及板块联动通过');
   return '<div class="ld-pick">'+str(d.pre?'收盘观察':'竞价观察')+' · '+str(t.label)+'主线 · '+str(t.role)+' · '+desc+(r.f?.one?' · 前收一字，成交受限':'')+'</div>'
  }
  function stock(r,d){
@@ -140,7 +142,7 @@ const TideLadder=(()=>{
  }
  function auction(){
   id('bookRules').hidden=true;
-  id('explain').textContent='主板二板及以上，取近三日有持续性、当日不少于 3 只涨停的活跃概念。竞价比较高开 2% 至涨停前、撮合额至少 500 万、占五日中位量至少 1.5%、完整五档买量占比至少 50% 的标的。同题材至少六成同伴有报价且至少半数高开，结合历史晋级和到五板表现，最多保留一只。历史无完整竞价量及五档，实际复核另存。';
+  id('explain').textContent='主板二板及以上，取近三日有持续性、当日不少于 3 只涨停的活跃概念。竞价比较高开 2% 至涨停前、撮合额至少 500 万、占五日中位量至少 1.5%、完整五档买量占比至少 50% 的标的。同题材至少六成同伴有报价且至少半数高开，结合历史晋级和到五板表现，最多保留一只。细分样本不足 20 条时，需同板高的相似形态组和同开幅组各至少 20 条，晋级及目标比例均不低于基准。历史无完整竞价量及五档，实际复核另存。';
   const box=id('atable');
   if(!data){id('aucmsg').textContent=error||'读取主板梯队中…';id('ascope').textContent='';box.replaceChildren();box._ladderHTML=null;return}
   const d=decision();

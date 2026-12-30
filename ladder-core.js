@@ -32,16 +32,19 @@ const TideStreak=(()=>{
  function score(z,peers,proxy=false){
   const {r,a,band,ratio,money}=z,t=r.theme,ref=r.refs?.[band];
   if(!t||!ref||!r.med||!r.f||!t.peers.length)return -1;
-  const s=ref.s,goal=r.h<5?2:1,b=r.base,group=ref.bandBase;
-  if(s[0]<20||!b?.[0]||!group?.[0]||s[1]*b[0]<b[1]*s[0]||s[goal]*b[0]<b[goal]*s[0])return -1;
+  const s=ref.s,goal=r.h<5?2:1,b=r.base,group=ref.bandBase,shape=r.refs[0].s;
+  if(!b?.[0]||!group?.[0]||shape[0]<20)return -1;
   if(a){
-   if(band<3||band===5||s[goal]*group[0]<group[goal]*s[0])return -1;
+   if(band<3||band===5||group[0]<20)return -1;
    if(!proxy&&(ratio<1.5||money<5e6||a.bid===null||a.bid<.5))return -1;
    if(peers.length<Math.max(2,Math.ceil(t.peers.length*.6))||peers.filter(p=>p.o>p.prev).length*2<peers.length)return -1
   }
-  // Shrink small cohorts toward the comparable group. This is an ordering score, not a probability.
-  const target=(s[goal]+20*group[goal]/group[0])/(s[0]+20);
-  const next=(s[1]+20*group[1]/group[0])/(s[0]+20);
+  // Do not infer a rate from sparse cells. Require independent agreement of both larger comparisons.
+  const sparse=!!a&&s[0]<20;
+  if(sparse&&(!s[0]||!shape[goal]||!group[goal]||[1,goal].some(i=>shape[i]*b[0]<b[i]*shape[0]||group[i]*b[0]<b[i]*group[0])))return -1;
+  if(!sparse&&(s[1]*b[0]<b[1]*s[0]||s[goal]*b[0]<b[goal]*s[0]||s[goal]*group[0]<group[goal]*s[0]))return -1;
+  const estimate=i=>sparse?Math.min((shape[i]+20*b[i]/b[0])/(shape[0]+20),(group[i]+20*b[i]/b[0])/(group[0]+20)):(s[i]+20*group[i]/group[0])/(s[0]+20);
+  const target=estimate(goal),next=estimate(1);
   const support=a?peers.filter(p=>p.o>p.prev).length/peers.length:0;
   return target*.75+next*.25+.003*Math.min(35,t.heat)+.04*support
  }
