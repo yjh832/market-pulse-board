@@ -6,12 +6,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>观潮 · 沪深行情</title>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./screen.css?v=browser5">
+<link rel="stylesheet" href="./screen.css?v=hold8">
 <script defer src="./engine.js"></script>
-<script defer src="./universe.js"></script>
-<script defer src="./market.js"></script>
-<script defer src="./auction.js?v=mobile4"></script>
-<script defer src="./personal.js?v=browser5"></script>
+<script defer src="./universe.js?v=20261231"></script>
+<script defer src="./market.js?v=20261231"></script>
+<script defer src="./auction.js?v=hold8"></script>
+<script defer src="./personal.js?v=hold8"></script>
 </head>
 <body>
 <header><div class="bar wrap">
@@ -24,7 +24,9 @@
 <main class="wrap">
 <div class="status"><div><i id="lamp"></i><b id="mode">连接中</b><time id="clock"></time></div><small id="sync">获取行情中</small></div>
 <div role="status" id="daynote" class="callout">正在打开看板…</div><div role="status" id="failure" hidden></div>
-<div class="planbar" id="planbar" hidden><span id="planstate"></span><button id="recover" type="button" class="minor">导入计划</button><button id="transfer" type="button" class="primary" hidden>复制到浏览器</button><button id="retry" class="minor" hidden>重试</button></div>
+<div class="planbar" id="planbar" hidden><span id="planstate"></span><button id="recover" type="button" class="minor">导入计划</button><button id="transfer" type="button" class="primary" hidden>复制当日名单</button><button id="retry" class="minor" hidden>重试</button></div>
+<div id="pairLine"><button id="personalSync" type="button" title="个人计划和自选">检查同步中</button><button type="button" id="pairOther" hidden>绑定另一浏览器</button></div>
+<textarea id="pairText" autocomplete="off" spellcheck="false" aria-label="仅本人使用的绑定链接" readonly hidden></textarea>
 <div id="handoff" hidden><span id="handoffNote" role="status"></span><button id="hideLink" type="button" hidden>移除链接中的名单</button></div>
 <div id="indices" aria-label="市场指数"></div>
 <nav><button class="active" data-page="market">行情</button><button data-page="auction">开盘竞价</button><button data-page="feed">提醒记录 <em id="count">0</em></button></nav>
@@ -49,7 +51,7 @@
 <section id="auction" class="page card" hidden>
 <div class="title"><h2>开盘竞价</h2><small id="auctiondate"></small></div>
 <div id="aucmsg" class="callout"></div>
-<div class="filters"><button data-a="plan" class="active">计划内</button><button data-a="extra">计划外首板</button><button data-a="broad">扩展主板</button><button data-a="match">仅看命中</button></div>
+<div class="filters"><button data-a="plan" class="active">计划内</button><button data-a="hold" hidden>自选</button><button data-a="extra">外部首板</button><button data-a="broad">扩展主板</button><button data-a="match">仅看命中</button></div>
 <div id="ascope" class="scope"></div><div id="atable"></div>
 <details open><summary>筛选口径</summary><p id="explain"></p><p>五档买量占买卖总量至少 50%，前两档买量占前两档买卖总量至少 45%，单档最大买量占五档委买不超过 70%。盘口是撮合后快照，挂单可能撤销。五档不全时仍提示量价达标。缺竞价成交或五日量时不报命中。</p></details>
 </section>

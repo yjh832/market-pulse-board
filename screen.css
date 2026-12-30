@@ -16,3 +16,14 @@
 #transferText{word-break:break-all}
 @media(max-width:520px){.planbar{gap:5px}.planbar button{padding:4px 6px;font-size:12px}.planbar #planstate{font-size:12px}}
 @media(max-width:374px){.planbar #planstate{flex:1 0 100%}.planbar button#transfer{margin-left:auto}}
+
+#pairLine{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-4px 0 6px;justify-content:space-between}
+#pairLine button{padding:2px 4px;min-height:30px;color:#07685f;font-size:13px}
+#pairOther{text-decoration:underline;text-underline-offset:3px}
+#pairText{overflow-wrap:anywhere}
+
+.holditem{border-top:1px solid #e0ebef;padding:15px 0}.holditem p{margin:7px 0;color:#39586a;font-size:14px}
+.holdtitle{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.holdtitle strong{margin-left:auto;color:#126459;font-size:14px}.holdtitle .risk{color:#af3226}
+.holdnums{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:10px 0}.holdnums small{display:block}
+@media(max-width:700px){.holdnums{grid-template-columns:repeat(3,1fr)}.filters{display:flex;flex-wrap:wrap;gap:3px;justify-content:space-between}.filters button{min-height:34px;font-size:clamp(11px,3.1vw,13px);padding:4px 3px;flex:1 1 auto}.holdtitle button{max-width:68%;overflow-wrap:anywhere}.holdtitle strong{font-size:13px}}

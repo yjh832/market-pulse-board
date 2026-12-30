@@ -3,9 +3,28 @@
  const note=document.getElementById('daynote');
  const message=t=>{note.hidden=!t;note.textContent=t};
  const today=nowCN().slice(0,8);
+ const version={startDate:today,daily:'',watch:'',watchDate:''};
  const hash=new URLSearchParams(location.hash.slice(1));
  const pair=hash.get('pair');
- const incoming=!!pair||hash.has('plan');
+ const incoming=!!pair||hash.has('plan')||hash.has('watch');
+ const localVersion=/^[0-9]{8}$/.test(hash.get('wv'))?hash.get('wv'):'';
+ window.watchVersion=localVersion;
+ window.watchEntry=new URLSearchParams(location.search).get('view')==='watch';
+ const getWatch=async key=>{
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),4200);
+  try{
+   const r=await fetch('./watch.json?v='+Math.floor(Date.now()/60000),{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:ctrl.signal});
+   if(!r.ok)throw Error('unavailable');
+   const doc=await r.json();
+   if(!/^[0-9]{8}$/.test(doc.asof)||doc.v!==1)throw Error('invalid');
+   const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(doc.iv),additionalData:new TextEncoder().encode('tide/watch/'+doc.asof)},key,bytes(doc.data));
+   const unpack=JSON.parse(new TextDecoder().decode(data));
+   const codes=Array.isArray(unpack)?unpack:unpack.codes;
+   if(doc.asof===floorDay&&Array.isArray(unpack.basis))window.holdBases=unpack.basis.filter(r=>codes.includes(r[0])&&r[1]>0&&r[2]>0).map(([k,med,price,n])=>({k,med,price,n}));
+   if(!Array.isArray(codes)||!codes.length||codes.length>24||codes.some(k=>!stockKey(k))||new Set(codes).size!==codes.length)throw Error('invalid codes');
+   window.syncedWatch={asof:doc.asof,codes,id:doc.iv};version.watch=doc.iv;version.watchDate=doc.asof
+  }catch{window.watchUnavailable=true}finally{clearTimeout(timer)}
+ };
  const openPlan=new URLSearchParams(location.search).get('view')==='plan';
  const dated=hash.get('v')===auctionDay&&hash.has('plan');
  const snapshot=dated?parseSpec(location.hash):null;
@@ -36,13 +55,14 @@
  const start=()=>{
   if(window.tideStarted)return;
   window.tideStarted=true;
-  const s=document.createElement('script');s.src='./board.js?v=browser5';
+  const s=document.createElement('script');s.src='./board.js?v=hold8';
+  s.onload=()=>installUpdates(version);
   s.onerror=()=>message('看板未能加载，请刷新重试。');
   document.head.appendChild(s);
  };
  let db,key;
  window.planEntry=openPlan||incoming;
- window.planHandoff=!!(incoming&&today<=auctionDay);
+ window.planHandoff=!!incoming;
  window.hasSnapshot=!!fallback;
  window.planSource='';
  if(hash.has('watch'))window.initialWatch=parseSpec(location.hash).watch;
@@ -66,7 +86,7 @@
    const opening=indexedDB.open('tide-personal-db',1);
    opening.onupgradeneeded=()=>opening.result.createObjectStore('links');
    db=await request(opening);
-   if(!pair&&!fallback)key=await request(db.transaction('links').objectStore('links').get('viewer'))
+   if(!pair)key=await request(db.transaction('links').objectStore('links').get('viewer'))
   }catch{}
   if(pair){
    if(!/^[a-zA-Z0-9_-]{43}$/.test(pair))throw Error('invalid link');
@@ -77,7 +97,15 @@
    return
   }
   window.planEntry=true;
-  if(today>auctionDay)return;
+  await getWatch(key);
+  if(pair&&db&&window.syncedWatch){
+   try{await request(db.transaction('links','readwrite').objectStore('links').put(key,'viewer'))}catch{window.watchUnsaved=true}
+  }
+  window.personalSaved=!!db&&(!pair||!!window.syncedWatch&&!window.watchUnsaved);
+  if(today>auctionDay){
+   try{const old=await readDaily();version.daily=old.iv}catch{}
+   return
+  }
   let doc;
   try{doc=await readDaily()}catch(e){
    if(pair&&db){
@@ -92,19 +120,78 @@
   const decoded=new TextDecoder().decode(clear).trimEnd();
   const fresh=parseSpec(decoded);
   if(!fresh.plan.length||fresh.plan.length!==new URLSearchParams(decoded).get('plan').split(',').length)throw Error('invalid plan');
-  window.activePlan=fresh.plan;
+  window.activePlan=fresh.plan;version.daily=doc.iv;
   window.planSource='已同步';
   let saved=!pair;
   if(pair&&db)try{
    await request(db.transaction('links','readwrite').objectStore('links').put(key,'viewer'));saved=true
   }catch{}
+  window.personalSaved=saved&&!!db;
   message(saved?'':'本次已加载。当前浏览器无法保存配对，下次请重新扫码。')
  }catch{
   window.planSyncFailed=true;
   message(fallback?'同步暂不可用，已显示二维码内的当日名单。':'个人计划同步失败，请重试或导入完整的个人链接。')
  }finally{
   db?.close();
-  if(today>auctionDay)message(shortDate(auctionDay)+' 的计划已过期，请等待新计划。');
+  if(today>auctionDay)message(window.syncedWatch||window.initialWatch?.length?'':shortDate(auctionDay)+' 的竞价计划已结束，等待新计划。');
+  if(window.watchUnavailable&&!fallback)message('自选同步暂不可用，显示当前设备或链接中的自选。');
+  if(window.watchUnsaved)message('本次已载入自选。此浏览器未保存配对，下次请重新扫码。');
+  if(pair&&window.personalSaved&&window.syncedWatch&&/^[a-zA-Z0-9_-]{43}$/.test(pair)){
+   const button=document.getElementById('pairOther');
+   button.hidden=false;
+   button.onclick=()=>{
+    if(!confirm('复制的私人链接可让另一浏览器持续查看今后的计划和自选。只粘贴到自己的浏览器，请勿转发。'))return;
+    const dest=new URL(location.pathname,location.origin);dest.search='?view=plan&rev=7';dest.hash='pair='+pair;
+    const done=()=>message('已复制私人绑定链接。粘贴到常用浏览器的地址栏，显示「自动同步已开启」后收藏首页。');
+    const manual=()=>{const box=document.getElementById('pairText');box.hidden=false;box.value=dest.href;box.focus();box.select();message('长按下方链接，复制到自己的常用浏览器。');setTimeout(()=>{box.value='';box.hidden=true},60000)};
+    if(navigator.clipboard?.writeText)navigator.clipboard.writeText(dest.href).then(done,manual);else manual()
+   }
+  }
   start();
  }
 })();
+// An enrolled browser keeps a non-exportable reader key in its own IndexedDB.
+function installUpdates(version){
+ const el=document.getElementById('personalSync');
+ if(!window.personalSaved){
+  el.textContent=window.watchUnsaved?'配对未保存':'绑定此浏览器';
+  el.onclick=()=>window.openPairDialog?.();
+  return
+ }
+ let busy=false,last=0;
+ const prompt=()=>{el.textContent='自动同步已开启';el.title='每分钟核对计划和自选，点击立即检查'};
+ prompt();
+ async function check(manual=false){
+  if(busy||document.hidden||document.querySelector('dialog[open]')||(!manual&&Date.now()-last<2500))return;
+  busy=true;last=Date.now();
+  const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),7200);
+  const tick=Math.floor(Date.now()/30000);
+  const read=async path=>{
+   const response=await fetch('./'+path+'.json?check='+tick,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:ctrl.signal});
+   if(!response.ok)throw Error('unavailable');
+   return response.json()
+  };
+  try{
+   const [d,w]=await Promise.all([read('daily'),read('watch')]);
+   if(!/^\d{8}$/.test(d.day)||!/^\d{8}$/.test(w.asof)||!d.iv||!w.iv)throw Error('invalid release');
+   const changed=d.day>auctionDay||d.day===auctionDay&&d.iv!==version.daily||w.asof>version.watchDate||w.asof===version.watchDate&&w.iv!==version.watch;
+   const rolled=version.startDate<=auctionDay&&nowCN().slice(0,8)>auctionDay;
+   if((changed||rolled)&&!document.querySelector('dialog[open]')&&!document.hidden){
+    const dest=new URL(location.pathname,location.origin);
+    dest.searchParams.set('view',window.watchEntry?'watch':'plan');
+    dest.searchParams.set('update',String(tick));
+    if(location.search!==dest.search){location.replace(dest.href);return}
+   }
+   if(!changed){if(manual){el.textContent='已是最新';setTimeout(prompt,2500)}else prompt()}
+   else el.textContent='等待更新，稍后重试'
+  }catch{el.textContent='同步待重试'}
+  finally{clearTimeout(t);busy=false}
+ }
+ window.checkPersonalUpdate=check;
+ el.onclick=()=>check(true);
+ window.addEventListener('pageshow',e=>{if(e.persisted)check(true)});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)check(true)});
+ window.addEventListener('online',()=>check(true));
+ setInterval(()=>check(),60000);
+ if(!version.daily||!version.watch||version.startDate>auctionDay)setTimeout(()=>check(),1200)
+}

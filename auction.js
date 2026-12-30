@@ -106,3 +106,82 @@ class Scanner{
   }finally{this.busy=false}
  }
 }
+
+
+// Independent checks for instruments already held, including three-decimal ETFs.
+const holdRules='仅使用 09:25 至 09:30 前的有效快照。低开、成交额至少 500 万元、竞价量占五日中位量至少 1.5%，五档买量占比不高于 40%、前两档低于 45%、单档买量不超过 70%，两次独立快照相隔 8–65 秒均符合才提示考虑清仓。一般盘口参考为五档至少 50%、前两档至少 45%、单档不超过 70%。高开 3%–6% 只作新开仓对照。股票与 ETF 暂用同一套试行条件，未验证胜率。开盘后只回看，不执行委托。';
+const bp=v=>Number.isFinite(v)?(v*100).toFixed(1)+'%':'—';
+function reviewHolding(q,base,prev){
+ const factor=Math.pow(10,digits(q.k));
+ const price=Math.round(q.op*factor),last=Math.round(q.prev*factor);
+ const gap=100*(price/last-1),money=Math.round(price*q.v*10000/factor)/100;
+ const med=base?.med||0,ratio=med>0?q.v/med*100:null;
+ const bids=q.books.slice(0,5).map(t=>t[1]),asks=q.books.slice(5).map(t=>t[1]);
+ const b=sum(bids.slice(0,2)),a=sum(asks.slice(0,2));
+ const full=q.books.length===10&&q.books.every(r=>r[0]>0&&r[1]>0&&r.every(Number.isFinite))&&Number.isFinite(q.bid)&&b>0&&a>0;
+ const b2=full?b/(a+b):null,single=full?Math.max(...bids)/sum(bids):null;
+ const validBase=med>0&&base?.price>0&&Math.round(base.price*factor)===last;
+ const active=money>=5000000&&ratio!==null&&ratio>=1.5;
+ const normal=full&&q.bid>=.50&&b2>=.45&&single<=.70;
+ const weak=full&&q.bid<=.40&&b2<.45&&single<=.70;
+ const red=validBase&&price<last&&active&&weak;
+ const delay=prev?secs(q.time)-secs(prev.tm):0;
+ const repeat=red&&prev?.red&&delay>=8&&delay<=65&&prev.price===q.op&&prev.v===q.v;
+ let state='开盘复核',reason='';
+ if(!validBase||!full){
+  state='数据待核';
+  reason=!med?'五日量缺失':!validBase?'昨收不符，核查除权或行情':'五档不全或单边报价'
+ }else if(repeat){
+  state='考虑清仓';reason='低开放量，两次盘口偏弱。核对可卖数量及退出预案'
+ }else if(red)reason='首次低开放量且盘口偏弱，等待第二次快照';
+ else if(single>.70)reason='买盘集中，单档占比超过 70%';
+ else if(price<last)reason=active?'放量低开，弱盘口未连续确认':'低开，量能未同时达标';
+ else if(!normal)reason='开幅非负，盘口未达参考值';
+ else{state='暂不清仓';reason=active?'平开或高开，量能和盘口达标':'未低开，盘口达标，量能偏低'}
+ return {k:q.k,n:q.name,tm:q.time,price:q.op,prev:q.prev,gap,money,v:q.v,med,ratio,bid:full?q.bid:null,b2,single,active,normal,red,state,reason,entry:gap>=2.999999&&gap<=6.000001&&active&&normal&&validBase};
+}
+function holdText(r){
+ return pc(r.gap)+' · '+cash(r.money)+' · 五日量占比 '+(r.ratio==null?'—':r.ratio.toFixed(2)+'%')+' · 五档 '+bp(r.bid)+' · 前两档 '+bp(r.b2)+' · 最大单档 '+bp(r.single)+' · '+r.reason
+}
+class HoldingScan{
+ constructor(load,stamp,onchange,initial={},base=[]){
+  this.load=load;this.stamp=stamp;this.onchange=onchange;this.busy=false;
+  this.rows=new Map(Object.entries(initial.rows||{}).filter(([,r])=>currentWindow(r.tm)));
+  this.bases=new Map(base.map(r=>[r.k,r]));
+  this.pending=new Map();this.lastTry=new Map()
+ }
+ data(){return {rows:Object.fromEntries(this.rows)}}
+ async prepare(ks){
+  if(this.stamp().slice(0,8)>auctionDay)return;
+  await parallel(ks,3,async k=>{
+   if(this.bases.get(k)?.med)return;
+   if(this.pending.has(k))return this.pending.get(k);
+   if(Date.now()-(this.lastTry.get(k)||0)<25000)return;
+   this.lastTry.set(k,Date.now());
+   const action=(async()=>{
+    const data=JSON.parse(await this.load(kurl(k),'utf-8'));
+    const med=medianVolume(data,k),pack=data?.data?.[k];
+    const row=(pack?.day||pack?.qfqday||[]).find(x=>String(x[0]).replace(/-/g,'')===floorDay);
+    if(med&&row&&+row[2]>0)this.bases.set(k,{k,med,price:+row[2]})
+   })();
+   this.pending.set(k,action);try{await action}finally{this.pending.delete(k)}
+  })
+ }
+ async check(ks,provided){
+  if(this.busy||!ks.length||!currentWindow(this.stamp()))return;
+  this.busy=true;
+  try{
+   const quotes=provided||decodeQuotes(await this.load(qurl(ks),'gbk'),ks);
+   await this.prepare(ks);
+   const t=this.stamp(),changes=[];
+   for(const k of ks){
+    const q=quotes[k],old=this.rows.get(k);
+    if(!validOpen(q,t)||secs(t)-secs(q.time)>75||old&&old.tm>=q.time)continue;
+    const r=reviewHolding(q,this.bases.get(k),old);
+    this.rows.set(k,r);
+    if(!old||old.state!==r.state)changes.push(r)
+   }
+   this.onchange(this,changes);
+  }catch{}finally{this.busy=false}
+ }
+}
