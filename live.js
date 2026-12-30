@@ -129,6 +129,7 @@ const TideLive=(()=>{
   const first=!connected;last=Date.now();connected=true;
   phase=m.active?'主机'+m.phase:'主机暂未采样';
   addEvents(m.events);
+  if(m.ladder)TideLadder.receive(m.ladder);
   if(!bad()){
    for(const k of ['watch','plan'])if(m.fields[k])apply(k,m.fields[k]);
    if(first||Date.now()-lastSend>10000)flush();

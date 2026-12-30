@@ -290,6 +290,7 @@ function updateHeld(){
 }
 
 function drawAuction(){
+ if(afilter==='ladder'){TideLadder.auction();return}
  $('auctiondate').textContent=shortDate(auctionDay)+' · 09:25–09:30 前';
  const custom=plan[0]?.rules;
  $('bookRules').hidden=afilter==='hold'||!!custom&&afilter==='plan';
@@ -318,7 +319,7 @@ function drawEvents(){
 function showPage(p){
  tab=p;$$('nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===tab));
  $$('.page').forEach(x=>x.hidden=x.id!==p);
- if(p==='auction')drawAuction();if(p==='market'){detail();chart()}
+ if(p==='ladder'){TideLadder.paint();if(TideLadder.keys().length)refresh(true)}if(p==='auction')drawAuction();if(p==='market'){detail();chart()}
 }
 function stat(ok,failed){
  const x=nowCN(),live=trading(x);
@@ -330,10 +331,12 @@ function stat(ok,failed){
   $('sync').textContent=failed?'行情待核':live?'每 15 秒刷新':'最近检查 '+clockOf(x)
  }
 }
+let refreshAfterLoad=false;
 async function refresh(force=false){
- if(loading)return;loading=true;$('refresh').disabled=true;
+ if(loading){if(force)refreshAfterLoad=true;return}
+ loading=true;$('refresh').disabled=true;
  try{
-  const ks=uniq([...indexList,...watch,...plan.map(r=>r.k),selected,...(group==='extra'?list():[])]);
+  const ks=uniq([...indexList,...TideLadder.keys(),...watch,...plan.map(r=>r.k),selected,...(group==='extra'?list():[])]);
   const result={};
   for(const chunk of pieces(ks,95)){
    try{Object.assign(result,decodeQuotes(await getText(qurl(chunk),'gbk'),chunk))}catch{}
@@ -353,9 +356,12 @@ async function refresh(force=false){
   if(rows.length)emit(rows[0].name+' · '+rows[0].title,rows[0].info+(rows.length>1?' · 共 '+rows.length+' 条':''));
   const missing=ks.filter(k=>!result[k]||trading(x)&&!recent(result[k],x));
   stat(Object.keys(result).length>0,missing.length?missing.length+' 只行情未更新，请核对报价时间。点击右上角刷新重试。':'');
-  indices();drawRows();detail();if(tab==='auction')drawAuction();
+  indices();drawRows();detail();if(tab==='ladder')TideLadder.paint();if(tab==='auction')drawAuction();
   for(const k of uniq([selected,...indexList]))loadLine(k,force);
- }finally{loading=false;$('refresh').disabled=false}
+ }finally{
+  loading=false;$('refresh').disabled=false;
+  if(refreshAfterLoad){refreshAfterLoad=false;refresh()}
+ }
 }
 function panel(title,html){
  $('paneltitle').textContent=title;$('content').innerHTML=html;$('panel').showModal()
@@ -488,12 +494,12 @@ document.addEventListener('click',evt=>{
  if(v.a){afilter=v.a;$$('[data-a]').forEach(x=>x.classList.toggle('active',x.dataset.a===afilter));drawAuction()}
  if(v.symbol){
   selected=v.symbol;showPage('market');drawRows();indices();
-  if(!quotes[selected])refresh();else loadLine(selected);
+  if(!quotes[selected])refresh(true);else loadLine(selected);
   if(innerWidth<760)$('detail').scrollIntoView({block:'start'})
  }
 });
 $('edit').onclick=$('add').onclick=edit;
-$('refresh').onclick=()=>{TideLive.request();checkPageVersion();if(window.checkPersonalUpdate)window.checkPersonalUpdate(true);else if(window.planSyncFailed){location.reload();return}refresh(true);scanner.scan()};
+$('refresh').onclick=()=>{TideLadder.reload();TideLive.request();checkPageVersion();if(window.checkPersonalUpdate)window.checkPersonalUpdate(true);else if(window.planSyncFailed){location.reload();return}refresh(true);scanner.scan()};
 $('notify').onclick=settings;
 $('help').onclick=()=>panel('行情与规则','<div class="detailtext"><p>实时同步使用 EMQX 公共中继，配对设备在本地加密和解密。中继可见连接时间和消息大小，无法读取名单和提醒。断开后重连补齐，消息可能延迟。保持主机开机。</p><p>行情来自腾讯公开快照和分时数据。价格与成交量按交易所报价时间展示。盘中约每 15 秒检查，行情过期会暂停相关信号。五档委托可撤销。</p><p><b>冲高回落</b>　近 5 分钟高点较昨收涨 2% 后回落至少 1%，价格低于一分钟前，两次买量占比均不超过 40%。ETF 对应 1% 和 0.5%。</p><p><b>模拟加仓</b>　突破 5 分钟高点并高于日内均价，两次买量占比至少 60%。两种观察均需量速至少 1.5 倍，同向冷却 15 分钟。</p><p>竞价池只对应 '+shortDate(auctionDay)+'。收盘后不再把连续竞价量记作开盘量。页面不会执行委托。</p></div>');
 $('clear').onclick=()=>{if(confirm('清空此浏览器的提醒记录？')){events.splice(0);save('events',events);save('feedCutoff',nowCN());drawEvents()}};
@@ -502,9 +508,11 @@ document.addEventListener('visibilitychange',()=>{if(pageWindow()){refresh();sca
 $('brand').onclick=e=>{e.preventDefault();showPage('market')};
 $$('[data-a]').forEach(b=>b.classList.toggle('active',b.dataset.a===afilter));
 $$('[data-set]').forEach(b=>b.classList.toggle('active',b.dataset.set===group));
-TideImports.status();updateHeld();stat();indices();drawRows();detail();drawEvents();drawAuction();
+TideLadder.start();TideImports.status();updateHeld();stat();indices();drawRows();detail();drawEvents();drawAuction();
 if(viewPlan||(!onMarket&&window.planEntry&&!hasPlan&&!watch.length&&!expired))showPage('auction');
 if(openView==='feed')showPage('feed');
+if(openView==='ladder')showPage('ladder');
+if(openView==='streak'){document.querySelector('[data-a=ladder]').click();showPage('auction')}
  navigator.serviceWorker?.addEventListener('message',e=>{if(e.data==='show-tide-feed'){showPage('feed');TideLive.request()}});
  refresh();scanner.scan();
 setInterval(()=>{if(pageWindow()){$('clock').textContent=dateOf(nowCN())+' '+clockOf(nowCN());$('mode').textContent=phase(nowCN())}},1000);

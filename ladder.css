@@ -1,0 +1,74 @@
+#ladder{padding:22px 25px}
+.ld-top,.ld-tabs,.ld-stat,.ld-charts{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ld-top{justify-content:space-between}
+.ld-top h2{font-size:24px;line-height:1.4;margin:4px 0 0}
+.ld-top h2 span{font-size:14px;font-weight:500;color:#456373;display:inline-block;margin-left:10px}
+.ld-top button{background:#08796e;color:white;padding:9px 15px;border-radius:9px}
+.ld-top button:hover{background:#045e56}
+.ld-tabs{gap:6px;margin:15px 0 10px}
+.ld-tabs button{background:#f2f6f7;padding:6px 12px;color:#476373;border-radius:8px;font-size:14px}
+.ld-tabs button[aria-pressed=true]{background:#dff4ee;color:#006356;font-weight:700}
+.ld-tabs b{margin-left:3px}
+.ld-tier{display:grid;grid-template-columns:83px minmax(0,1fr);border-top:1px solid #d6e3e5;margin-top:4px}
+.ld-tier h3{margin:17px 0 0;font-size:18px;line-height:1.4;color:#076c63}
+.ld-tier h3 span{display:block;font-size:13px;font-weight:500;color:#637c89}
+.ld-stock,.ld-auction{display:grid;grid-template-columns:minmax(132px,.8fr) minmax(250px,1.35fr) minmax(305px,2fr);gap:9px 16px;align-items:start;padding:15px 0}
+.ld-stock+.ld-stock,.ld-auction{border-top:1px solid #e2ebed}
+.ld-first>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:22px}
+.ld-first .ld-stock{grid-template-columns:minmax(110px,.75fr) minmax(205px,1.6fr);gap:6px;align-items:center}
+.ld-first .ld-stock:nth-child(2){border-top:none}
+.ld-symbol{padding:0;text-align:left;font-size:16px;color:#123b47;font-weight:650}
+.ld-symbol span{color:#087c70;font-size:12px}
+.ld-symbol:hover{color:#087c70;text-decoration:underline}
+.ld-stock small,.ld-auction small,.ld-top small,.ld-note,.ld-rules p{display:block;color:#586f7d;font-size:13px;line-height:1.65}
+.ld-note{margin:0 0 14px}
+.ld-info,.ld-facts,.ld-history{min-width:0;font-size:14px}
+.ld-stat{gap:2px 14px;font-size:13px}
+.ld-stat b{font-weight:650}
+.ld-history details{border:0;margin:4px 0 0;padding:0;font-size:13px}
+.ld-history summary{font-size:13px;padding-block:2px}
+.ld-compare{background:#f5f8f9;color:#415d6a;padding:9px 11px;margin:5px 0;border-radius:9px;overflow-wrap:anywhere}
+.ld-compare ul{padding-left:17px}
+.ld-compare li,.ld-compare p{margin:5px 0}
+.ld-charts{align-items:flex-start;gap:6px}
+.ld-charts figure{margin:4px 0;background:white;border-radius:7px;padding:5px;flex:1 1 125px;min-width:0;max-width:275px}
+.ld-charts figcaption{font-size:11px}
+.ld-charts svg{width:100%;display:block}
+.ld-warn,.ld-badge{display:inline-block;font-size:12px;color:#885316;background:#fff3df;padding:2px 7px;border-radius:5px;margin-top:4px}
+.ld-badge{background:#edf3f4;color:#46616c}
+.ld-reason{grid-column:1/-1;color:#78572e;font-size:13px}
+.ld-hit{background:#f0faf6;box-shadow:inset 3px 0 #138470;padding-inline:12px}
+.ld-hit .ld-badge,.ld-hit .ld-reason{color:#006558}
+.ld-hit .ld-badge{background:#d7f3e8}
+@media(max-width:1000px){
+ .ld-first>div{display:block}
+ .ld-first .ld-stock:nth-child(2){border-top:1px solid #e2ebed}
+ .ld-stock,.ld-auction,.ld-first .ld-stock{grid-template-columns:1fr 1.6fr;gap:8px}
+ .ld-history{grid-column:1/-1}
+}
+@media(max-width:760px){
+ #ladder{padding:14px}
+ nav{gap:0;justify-content:space-between}
+ nav button{white-space:nowrap;font-size:clamp(12px,3.5vw,15px);padding-inline:0}
+ #auction .filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ #auction .filters button{font-size:13px;padding-inline:0}
+ .ld-top h2{font-size:21px}
+ .ld-top h2 span{font-size:13px;margin-left:5px}
+ .ld-top button{padding:7px 10px}
+ .ld-tier{display:block}
+ .ld-tier h3{margin:12px 0 0}
+ .ld-tier h3 span{display:inline;margin-left:5px}
+ .ld-stock,.ld-first .ld-stock,.ld-auction{grid-template-columns:minmax(96px,.82fr) minmax(0,1.65fr);padding-block:12px}
+ .ld-tabs button{padding:6px 9px;font-size:13px}
+ .ld-info,.ld-facts,.ld-stat,.ld-stock small,.ld-auction small{font-size:12px}
+ .ld-stat{gap:4px 9px}
+ .ld-symbol{font-size:15px}
+ .ld-badge{padding:2px 4px}
+ .ld-hit{padding-inline:8px}
+}
+@media(max-width:360px){
+ .ld-stock,.ld-auction,.ld-first .ld-stock{grid-template-columns:1fr}
+ .ld-symbol+small{display:inline;margin-left:6px}
+ .ld-badge{display:block;width:fit-content}
+ #auction .filters button{font-size:12px}
+}
