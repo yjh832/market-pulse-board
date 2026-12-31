@@ -158,6 +158,7 @@ const TideLive=(()=>{
    if(TideHoldings.receive(m.positions,m.at))remember(m.positions,m.at).catch(()=>{});
    return
   }
+  if(m.type==='bulletins'){TideNews.receive(m.data);return}
   if(m.type!=='state'||!m.fields)return;
   const first=!connected;last=Date.now();connected=true;
   phase=m.active?'主机'+m.phase:'行情未采样';

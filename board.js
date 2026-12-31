@@ -36,7 +36,7 @@ planNote();
 // Only transfer the current selection. Keep the reusable pairing key out of the address.
 function browserLink(){
  const url=new URL(location.pathname,location.origin);
- url.search='?view=plan&rev=tiers29';
+ url.search='?view=plan&rev=morning211';
  let fragment=specText([],plan).replace('&watch=','');
  if(window.tidePlan)fragment+='&local=1';
  const names=plan.map(v=>planNames[v.k]||quotes[v.k]?.name||priorSession.stocks.find(s=>s.k===v.k)?.n||'');
@@ -152,7 +152,7 @@ function receivePlan(d=TideImports.current()){
 const browse=(()=>{
  let source=null;
  const hosts={auction:'atable',ladder:'ladderBody',feed:'events'};
- const buttonFor=k=>document.querySelector('#'+(source.scope==='leaders'?'leadRows':hosts[source.tab])+' button[data-symbol="'+k+'"]');
+ const buttonFor=k=>(source.story&&document.querySelector('[data-story="'+source.story+'"] button[data-symbol="'+k+'"]'))||document.querySelector('#'+(source.scope==='leaders'?'leadRows':hosts[source.tab])+' button[data-symbol="'+k+'"]');
  const label=(root,selector)=>root.querySelector(selector)?.textContent.trim()||'';
  function describe(scope){
   if(scope==='leaders')return $('leadDate').textContent.split(' · ')[0];
@@ -170,7 +170,7 @@ const browse=(()=>{
   const host=shortcut?$('leadRows'):$(hosts[tab]);
   if(!host?.contains(b))return false;
   const scope=shortcut?'leaders':tab==='auction'?afilter:tab==='ladder'?'tiers':'feed';
-  const title=shortcut?'三板及以上':tab==='auction'?document.querySelector('[data-a="'+afilter+'"]').textContent.trim().replace(/\s+\d+$/,''):tab==='ladder'?'连板梯队':'提醒记录';
+  const title=shortcut?'三板及以上':tab==='auction'?document.querySelector('[data-a="'+afilter+'"]').textContent.trim().replace(/\s+\d+$/,''):tab==='ladder'?'连板梯队':TideNews.label();
   const rows=new Map();
   for(const btn of host.querySelectorAll('button[data-symbol]')){
    const k=btn.dataset.symbol;
@@ -180,7 +180,7 @@ const browse=(()=>{
    rows.set(k,{name:btn.dataset.name||btn.textContent.replace(/\s*↗\s*$/,'').trim(),date:btn.dataset.date,hint,gold:!!btn.closest('.ld-gold')})
   }
   if(!rows.has(b.dataset.symbol))return false;
-  source={tab,afilter,scope,title,filter:describe(scope),rows,scroll:scrollY,offset:b.getBoundingClientRect().top,first:b.dataset.symbol};
+  source={tab,afilter,scope,title,story:b.closest('[data-story]')?.dataset.story,filter:describe(scope),rows,scroll:scrollY,offset:b.getBoundingClientRect().top,first:b.dataset.symbol};
   group=scope==='plan'?'plan':scope==='hold'?'watch':'source';
   $$('[data-set]').forEach(x=>x.classList.toggle('active',x.dataset.set===group));
   return true
@@ -222,7 +222,10 @@ const browse=(()=>{
   if(!row)return;
   const outer=box.getBoundingClientRect(),inner=row.getBoundingClientRect();
   if(box.scrollWidth>box.clientWidth)box.scrollLeft+=inner.left-outer.left+(inner.width-box.clientWidth)/2;
-  if(box.scrollHeight>box.clientHeight)box.scrollTop+=inner.top-outer.top+(inner.height-box.clientHeight)/2
+  if(box.scrollHeight>box.clientHeight&&inner.height>0){
+   const midpoint=box.scrollTop+inner.top-outer.top+(inner.height-box.clientHeight)/2;
+   box.scrollTop=Math.round(midpoint/inner.height)*inner.height
+  }
  }
  function open(k,date,button){
   if(!stockKey(k)&&!indexList.includes(k))return;
@@ -238,7 +241,12 @@ const browse=(()=>{
    center();
    const top=$('market').getBoundingClientRect().top;
    if(incoming||top<0||top>innerHeight*.22)$('market').scrollIntoView({block:'start'});
-   requestAnimationFrame(center)
+   requestAnimationFrame(()=>{
+    if(tab!=='market'||selected!==k)return;
+    center();
+    const row=$('rows').querySelector('.item.active'),pos=row?.getBoundingClientRect();
+    if(pos?.bottom>innerHeight||pos?.top<0)row.scrollIntoView({block:'nearest',inline:'nearest'})
+   })
   }else if(innerWidth<=760||$('detail').getBoundingClientRect().top<0)$('detail').scrollIntoView({block:'start'})
  }
  function step(by){
@@ -287,6 +295,11 @@ function switchGroup(n){
 function drawRows(){
  const items=list(),box=$('rows'),left=box.scrollLeft,top=box.scrollTop;
  const focused=box.contains(document.activeElement)?document.activeElement.dataset.symbol:null;
+ const changed=box.childElementCount!==items.length||box.dataset.layout!==group;
+ if(changed){
+  box.dataset.layout=group;
+  box.style.removeProperty('--item-height')
+ }
  browse.paint(items);
  box.innerHTML=items.map(k=>{
   const q=quotes[k],c=cls(q?.pct),r=browse.entry(k),active=k===selected;
@@ -294,9 +307,41 @@ function drawRows(){
   const info=k.toUpperCase()+(r?.hint?' · '+r.hint:'');
   return '<button class="item '+(active?'active ':'')+(r?.gold?'source-gold':'')+'" aria-current="'+active+'" data-symbol="'+k+'"><span class="name">'+esc(title)+'<small>'+esc(info)+'</small></span><span class="'+c+'">'+fmt(k,q?.px)+'</span><span class="chg '+c+'">'+pc(q?.pct)+'</span></button>'
  }).join('')||(group==='watch'?'<div id="noPositions">'+esc(TideHoldings.empty())+'</div>':emptyPlan());
- if(browse.active()){box.scrollTop=top;box.scrollLeft=left}
+ if(changed&&box.clientHeight)fitListRows();
+ if(browse.active()&&!changed){box.scrollTop=top;box.scrollLeft=left}
  if(focused)box.querySelector('[data-symbol="'+focused+'"]')?.focus({preventScroll:true})
 }
+// Fit a whole number of rows to the quote column. The chart can change
+// height after loading a historical session or switching chart modes.
+const listViewport=$('rows');
+function fitListRows(){
+ const box=listViewport;
+ if(!box.clientHeight)return;
+ box.style.removeProperty('--item-height');
+ if(!matchMedia('(min-width:761px)').matches)return;
+ const row=box.querySelector('.item');
+ if(!row||box.scrollHeight<=box.clientHeight)return;
+ const natural=row.getBoundingClientRect().height;
+ if(!natural)return;
+ const visible=Math.max(1,Math.floor(box.clientHeight/natural));
+ box.style.setProperty('--item-height',box.clientHeight/visible+'px');
+ if(browse.active()){
+  browse.center();
+  const active=box.querySelector('.item.active');
+  if(active&&tab==='market'){
+   const pos=active.getBoundingClientRect(),head=$('market').getBoundingClientRect().top;
+   if(head>-200&&head<120&&(pos.bottom>innerHeight||pos.top<0))active.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
+ }else{
+  const active=box.querySelector('.item.active');
+  if(active){
+   const item=active.getBoundingClientRect(),area=box.getBoundingClientRect();
+   if(item.bottom>area.bottom)box.scrollTop+=item.bottom-area.bottom;
+   else if(item.top<area.top)box.scrollTop+=item.top-area.top
+  }
+ }
+}
+new ResizeObserver(fitListRows).observe(listViewport);
 // Index and high-streak cards use the same minute series as the detailed quote.
 function spark(k,kind){
  const q=quotes[k],line=data[k],stock=kind==='lead';
@@ -514,13 +559,11 @@ function drawAuction(){
  }
  $('explain').textContent='计划内 '+(preview?0:plan.length)+' 只按各自开幅区间，计划外 '+allPools.first.length+' 只首板及 '+allPools.broad.length+' 只扩展主板按高开 3%–6%。撮合金额估算至少 500 万元，竞价量达到前五个交易日成交量中位数的 1.5%。扩展主板仅展示开幅和金额过线的标的。';
 }
-function drawEvents(){
- $('count').textContent=events.length;
- $('events').innerHTML=events.map(a=>'<div class="event"><time>'+esc(dateOf(a.time))+'<br>'+esc(clockOf(a.time))+'</time><div><b>'+(stockKey(a.k)?'<button class="minor" data-symbol="'+a.k+'" data-date="'+esc(a.time.slice(0,8))+'">'+esc(a.name)+'</button>':esc(a.name))+' · '+esc(a.title)+'</b><div class="desc">'+esc(a.info)+'</div></div></div>').join('')||'<p class="hint">暂无提醒。盘中保持页面打开，触发后会在这里记录。</p>';
-}
+function drawEvents(){TideNews.draw()}
 function showPage(p){
  tab=p;$$('nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===tab));
  $$('.page').forEach(x=>x.hidden=x.id!==p);
+ if(p==='feed')TideNews.highlight();
  if(p==='ladder'){TideLadder.paint();if(TideLadder.keys().length)refresh(true)}if(p==='auction')drawAuction();if(p==='market'){detail();chart();browse.center()}
 }
 function stat(ok,failed){
@@ -689,7 +732,7 @@ TideHoldings.init(window.hasPositionKey);
 $('refresh').onclick=()=>{TideLadder.reload();TideLive.request();checkPageVersion();if(window.checkPersonalUpdate)window.checkPersonalUpdate(true);else if(window.planSyncFailed){location.reload();return}refresh(true);scanner.scan()};
 $('notify').onclick=settings;
 $('help').onclick=()=>panel('行情与规则','<div class="detailtext"><p>实时同步使用 EMQX 公共中继，配对设备在本地加密和解密。中继可见连接时间和消息大小，无法读取名单和提醒。断开后重连补齐，消息可能延迟。保持主机开机。</p><p>行情来自腾讯公开快照和分时数据。价格与成交量按交易所报价时间展示。盘中约每 15 秒检查，行情过期会暂停相关信号。五档委托可撤销。</p><p><b>冲高回落</b>　近 5 分钟高点较昨收涨 2% 后回落至少 1%，价格低于一分钟前，两次买量占比均不超过 40%。ETF 对应 1% 和 0.5%。</p><p><b>模拟加仓</b>　突破 5 分钟高点并高于日内均价，两次买量占比至少 60%。两种观察均需量速至少 1.5 倍，同向冷却 15 分钟。</p><p>竞价池只对应 '+shortDate(auctionDay)+'。收盘后不再把连续竞价量记作开盘量。页面不会执行委托。</p></div>');
-$('clear').onclick=()=>{if(confirm('清空此浏览器的提醒记录？')){events.splice(0);save('events',events);save('feedCutoff',nowCN());drawEvents()}};
+$('clear').onclick=()=>{if(confirm('清空此浏览器的提醒记录？')){events.splice(0);save('events',events);save('feedCutoff',nowCN());save('bulletins',null);$('newsFlash').hidden=true;drawEvents()}};
 window.addEventListener('resize',chart);
 let resumedAt=0;
 function resumeMarket(){
@@ -711,7 +754,7 @@ if(openView==='paths'){document.querySelector('[data-a=paths]').click();showPage
 if(openView==='feed')showPage('feed');
 if(openView==='ladder')showPage('ladder');
 if(openView==='streak'){document.querySelector('[data-a=ladder]').click();showPage('auction')}
- navigator.serviceWorker?.addEventListener('message',e=>{if(e.data==='show-tide-feed'){showPage('feed');TideLive.request()}});
+ navigator.serviceWorker?.addEventListener('message',e=>{if(e.data==='show-tide-feed'||e.data?.type==='show-tide-feed'){showPage('feed');TideNews.choose(e.data?.section==='day'?'day':'hold',e.data?.notice);TideLive.request()}});
  refresh();scanner.scan();
 setInterval(()=>{if(pageWindow()){$('clock').textContent=dateOf(nowCN())+' '+clockOf(nowCN());$('mode').textContent=phase(nowCN())}},1000);
 setInterval(()=>{if(pageWindow()){refreshCount++;if(trading(nowCN())||refreshCount%4===0)refresh();scanner.scan()}},15000);

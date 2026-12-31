@@ -83,12 +83,19 @@
 .source-resumed{outline:2px solid #138a7d;outline-offset:2px;background:#e3f6f1}
 @media(min-width:761px){
  .listpane.from-source{position:sticky;top:10px}
- .from-source #rows{max-height:clamp(170px,calc(100vh - 194px),640px);overscroll-behavior:contain}
+ /* Let the quote column set the grid row height. Short lists keep their natural height. */
+ .list-track{contain:size;align-self:stretch;min-width:0;min-height:0}
+ .listpane{display:flex;flex-direction:column;max-height:100%}
+ .listpane>.switch,.listpane>#sourceBar,.listpane>.cols{flex:none}
+ .listpane #rows{max-height:none;min-height:0;flex:0 1 auto}
+ .listpane .item{min-height:var(--item-height,38px)}
+ .from-source #rows{overscroll-behavior:contain}
  .from-source .item{grid-template-columns:minmax(0,1.6fr) .8fr .9fr;padding-right:11px;gap:4px}
  .from-source .item small{font-size:10.5px}
 }
 @media(max-width:760px){
  #sourceBar{padding:6px 9px 6px 12px}
+ .list-track{display:contents}
  .from-source #rows{padding:7px;overscroll-behavior-inline:contain}
  .from-source .item{width:147px;padding:7px 9px;gap:2px}
  .from-source .item .name{line-height:1.4}
