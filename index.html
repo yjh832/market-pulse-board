@@ -4,22 +4,24 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c2b38"><meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="tide-release" content="gold3">
+<meta name="tide-release" content="paths4">
 <title>观潮 · 沪深行情</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./screen.css?v=gold3">
-<script defer src="./engine.js?v=gold3"></script>
+<link rel="stylesheet" href="./screen.css?v=paths4">
+<script defer src="./engine.js?v=paths4"></script>
 <script defer src="./universe.js?v=20261231"></script>
 <script defer src="./market.js?v=20261231"></script>
-<script defer src="./auction.js?v=gold3"></script>
-<script defer src="./imports.js?v=gold3"></script>
-<script defer src="./holdings.js?v=gold3"></script>
-<script defer src="./live.js?v=gold3"></script>
-<link rel="stylesheet" href="./ladder.css?v=gold3">
-<script defer src="./ladder-core.js?v=gold3"></script>
-<script defer src="./ladder.js?v=gold3"></script>
-<script defer src="./personal.js?v=gold3"></script>
+<script defer src="./auction.js?v=paths4"></script>
+<script defer src="./imports.js?v=paths4"></script>
+<script defer src="./holdings.js?v=paths4"></script>
+<link rel="stylesheet" href="./opening-paths.css?v=paths4">
+<script defer src="./opening-paths.js?v=paths4"></script>
+<script defer src="./live.js?v=paths4"></script>
+<link rel="stylesheet" href="./ladder.css?v=paths4">
+<script defer src="./ladder-core.js?v=paths4"></script>
+<script defer src="./ladder.js?v=paths4"></script>
+<script defer src="./personal.js?v=paths4"></script>
 </head>
 <body>
 <header><div class="bar wrap">
@@ -63,7 +65,15 @@
 <section id="auction" class="page card" hidden>
 <div class="title"><h2>开盘竞价</h2><small id="auctiondate"></small></div>
 <div id="aucmsg" class="callout"></div>
-<div class="filters"><button data-a="plan" class="active">计划内</button><button data-a="hold" hidden>自选</button><button data-a="ladder">二板及以上</button><button data-a="extra">外部首板</button><button data-a="broad">扩展主板</button><button data-a="match">仅看命中</button></div>
+<div class="filters"><button data-a="paths">竞价走势</button><button data-a="plan" class="active">计划内</button><button data-a="hold" hidden>自选</button><button data-a="ladder">二板及以上</button><button data-a="extra">外部首板</button><button data-a="broad">扩展主板</button><button data-a="match">仅看命中</button></div>
+<div id="pathTools" hidden><input id="pathFind" placeholder="搜索名称或代码" type="search" aria-label="搜索竞价走势" maxlength="24"><div id="pathFilters" role="group" aria-label="选择竞价走势"></div></div>
+<details id="pathRules"><summary>四种走势怎么判断 · 试行规则</summary>
+<p>只看 09:20 到 09:25。涨幅以昨收计算，阈值用于观察。09:25 前是暂判，最后用开盘价复核。匹配量是每个时刻可撮合的数量，不能累加。</p>
+<p><b>弱转强</b>　起点低于 3%，抬升至少 1 个百分点，在 3% 以上连续保持至少 45 秒，从最高点回落不超过 1 个百分点，匹配量增加。</p>
+<p><b>持续强势</b>　各快照涨幅均不低于 3%，最大与最小涨幅相差不超过 1.5 个百分点，匹配量增加。</p>
+<p><b>尾段突拉</b>　相对 09:24:45 起的第一条有效快照，抬升至少 1 个百分点至 3% 或以上。距高点不超过 1 个百分点，匹配量增加。</p>
+<p><b>强转弱</b>　起点在 3% 或以上，回落至少 1.5 个百分点，或跌回 3% 以下且回落至少 0.5 个百分点。</p>
+<p>重叠时依次检查强转弱、尾段突拉、弱转强、持续强势。观察不足 45 秒、起止点缺失、成交未确认或数据冲突会显示待核。未满足四种条件时显示未成形。不同来源的快照频率可能不同。</p></details>
 <div id="ascope" class="scope"></div><div id="atable"></div>
 <details open><summary>筛选口径</summary><p id="explain"></p><p id="bookRules">五档买量占买卖总量至少 50%，前两档买量占前两档买卖总量至少 45%，单档最大买量占五档委买不超过 70%。盘口是撮合后快照，挂单可能撤销。五档不全时仍提示量价达标。缺竞价成交或五日量时不报命中。</p></details>
 </section>
@@ -72,7 +82,7 @@
 <p class="note">“主机”标记的是后台监测记录。恢复连接后补齐当日及上一交易日最近的记录。此浏览器最多保留 120 条。</p>
 <div id="events"></div>
 </section>
-<footer><span>观潮 2.3 · 北京时间 · 腾讯公开行情，可能延迟</span><button id="help">数据与提醒规则 ↗</button></footer>
+<footer><span>观潮 2.4 · 北京时间 · 腾讯公开行情，可能延迟</span><button id="help">数据与提醒规则 ↗</button></footer>
 </main>
 <dialog id="panel"><form method="dialog" class="title"><h2 id="paneltitle"></h2><button class="close" aria-label="关闭">×</button></form><div id="content"></div></dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>

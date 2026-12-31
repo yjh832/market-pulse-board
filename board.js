@@ -111,7 +111,7 @@ function emit(title,info){
 const scanner=new Scanner(plan,getText,nowCN,s=>{
  save(snapKey,s.data());const pending=[];
  for(const item of ordered([...s.rows.values()]).filter(v=>v.volume)){
-  const e={id:auctionDay+item.k+'auction',k:item.k,time:item.tm,name:item.n,title:item.group+' · '+item.state,info:'开幅 '+pc(item.gap)+' · '+nfmt(item.money/1e4)+' 万元 · 占五日中位量 '+item.ratio.toFixed(2)+'%'};
+  const e={id:auctionDay+item.k+'auction',k:item.k,time:item.tm,name:item.n,title:item.group+' · '+item.state,info:'开幅 '+pc(item.gap)+' · '+nfmt(item.money/1e4)+' 万元 · 占五日中位量 '+item.ratio.toFixed(2)+'% · '+TidePaths.message(item.k)};
   if(record(e))pending.push(item.n)
  }
  if(pending.length)emit('竞价命中 '+pending.length+' 只',pending.slice(0,6).join('、')+' · 查看提醒记录');
@@ -278,7 +278,7 @@ function heldView(){
   const risk=state==='考虑清仓';
   const banner='<div class="holdtitle"><button class="minor" data-symbol="'+k+'">'+esc(r?.n||base?.n||name(k))+'</button><small>'+k.slice(2)+'</small><strong class="'+(risk?'risk':'')+'">'+esc(state)+'</strong></div>';
   const row=r?'<div class="holdnums">'+metric('竞价开幅',pc(r.gap),cls(r.gap))+metric('撮合金额',cash(r.money))+metric('占五日中位量',r.ratio==null?'—':r.ratio.toFixed(2)+'%')+metric('五档买量',bp(r.bid))+metric('前两档',bp(r.b2))+metric('最大单档',bp(r.single))+'</div><p>'+esc(stale?'请在行情端核对最新报价':r.reason)+'</p><small>'+clockOf(r.tm)+' · '+fmt(k,r.price)+' 元 · '+nfmt(r.v)+' 手 · 新开仓对照'+(r.entry?'达标':'未确认')+'</small>':'<p>昨收 '+fmt(k,base?.price||(quotes[k]?.time?.startsWith(floorDay)?quotes[k]?.px:quotes[k]?.prev))+' 元 · 五日成交量中位数 '+nfmt(base?.med)+' 手</p>';
-  return '<article class="holditem">'+banner+row+'</article>'
+  return '<article class="holditem">'+banner+TidePaths.inline(k)+row+'</article>'
  }).join('')||'<p class="hint">请在管理自选中添加代码。</p>';
  $('explain').textContent=holdRules
 }
@@ -290,21 +290,23 @@ function updateHeld(){
 }
 
 function drawAuction(){
+ TidePaths.tab(afilter==='paths');
+ if(afilter==='paths')return;
  if(afilter==='ladder'){TideLadder.auction();return}
  $('auctiondate').textContent=shortDate(auctionDay)+' · 09:25–09:30 前';
  const custom=plan[0]?.rules;
  $('bookRules').hidden=afilter==='hold'||!!custom&&afilter==='plan';
  if(afilter==="hold"){heldView();return}
- const results=ordered([...scanner.rows.values()]),all=scanner.p.broad.length+scanner.p.selected.length;
+ const results=ordered([...scanner.rows.values()]).sort(TidePaths.priority),all=scanner.p.broad.length+scanner.p.selected.length;
  const add=results.filter(v=>v.group==='扩展主板');
  const arr=afilter==='match'?results.filter(v=>v.volume):afilter==='plan'?plan.map(v=>scanner.rows.get(v.k)||v):afilter==='broad'?add:allPools.first.map(v=>scanner.rows.get(v.k)||v);
  $('auctiondate').textContent=shortDate(auctionDay)+' · 09:25–09:30 前';
  const x=nowCN(),when=x.slice(0,8)>auctionDay||(x.slice(0,8)===auctionDay&&secs(x)>=34200)?'竞价已结束，本机未采集的报价无法补齐。':currentWindow(x)?'正在分批核对竞价快照。':'开盘前请保持本页在前台。';
  $('aucmsg').textContent=when+' 有效报价 '+scanner.checked.size+' / '+all+'，量价命中 '+results.filter(r=>r.volume).length+' 只。';
- const scope=afilter==='broad'?'扩展主板 '+allPools.broad.length+' 只，含昨日未涨停股。仅列高开 3%–6% 且撮合金额达到 500 万元的标的。':afilter==='match'?'优先显示同时满足盘口条件的标的。五档不全时只标注量价。':afilter==='plan'?hasPlan?'共 '+plan.length+' 只，按各自的预设高开区间筛选。':'当前浏览器未载入当日名单。':'昨日首板，已剔除计划内重复标的。';
+ const scope=afilter==='broad'?'扩展主板 '+allPools.broad.length+' 只，含昨日未涨停股。仅列高开 3%–6% 且撮合金额达到 500 万元的标的。':afilter==='match'?'先按原盘口条件分组，组内优先弱转强、持续强势。五档不全时只标注量价。':afilter==='plan'?hasPlan?'共 '+plan.length+' 只，按各自的预设高开区间筛选。':'当前浏览器未载入当日名单。':'昨日首板，已剔除计划内重复标的。';
  $('ascope').textContent=scope+(arr.length?' 本组命中 '+arr.filter(r=>r.volume).length+' 只。':'');
  const blank=afilter==='broad'?'本机暂未采集到符合开幅和金额要求的快照。':afilter==='match'?'暂时没有量价达标记录。':'';
- $('atable').innerHTML=arr.map(v=>'<div class="auctionrow"><div><button class="minor" data-symbol="'+v.k+'">'+esc(v.n||name(v.k))+'</button><small>'+esc(v.group)+' · '+v.k.slice(2)+'</small></div>'+metric('高开区间',v.low+'% – '+v.high+'%')+metric('竞价开幅',pc(v.gap),cls(v.gap))+'<div>'+(v.tm?esc(clockOf(v.tm)+' · '+nfmt(v.money/1e4)+'万元 · '+(v.med?v.ratio.toFixed(2)+'%':'量待核'))+'<small>'+esc(v.why||'五档条件通过')+'</small>':esc('五日中位量 '+nfmt(v.med)+' 手'))+'</div><div>'+tag(v.state||'待核',v.volume?'match':v.state==='未达'?'miss':'')+'</div></div>').join('')||(blank?'<p class="hint">'+blank+'</p>':emptyPlan());
+ $('atable').innerHTML=arr.map(v=>'<div class="auctionrow"><div><button class="minor" data-symbol="'+v.k+'">'+esc(v.n||name(v.k))+'</button><small>'+esc(v.group)+' · '+v.k.slice(2)+'</small>'+TidePaths.inline(v.k)+'</div>'+metric('高开区间',v.low+'% – '+v.high+'%')+metric('竞价开幅',pc(v.gap),cls(v.gap))+'<div>'+(v.tm?esc(clockOf(v.tm)+' · '+nfmt(v.money/1e4)+'万元 · '+(v.med?v.ratio.toFixed(2)+'%':'量待核'))+'<small>'+esc(v.why||'五档条件通过')+'</small>':esc('五日中位量 '+nfmt(v.med)+' 手'))+'</div><div>'+tag(v.state||'待核',v.volume?'match':v.state==='未达'?'miss':'')+'</div></div>').join('')||(blank?'<p class="hint">'+blank+'</p>':emptyPlan());
  if(custom&&afilter==='plan'){
   const r=custom;
   $('explain').textContent='按 T1 的开幅与支撑、突破价核对，涨停开盘不计入。撮合至少 '+r.money+' 万元，占昨量至少 '+r.volume+'%，高开达到 '+r.strong+'% 时至少 '+r.strongVol+'%，占五日中位量至少 '+r.normal+'%。五档买量至少 '+r.buy+'%，前两档至少 '+r.near+'%，单档至多 '+r.single+'%。盘口不全时待核。风险筛选取自发送时的 T1 名单。';
@@ -489,7 +491,7 @@ document.addEventListener('click',evt=>{
  const b=evt.target.closest('button');if(!b)return;
  const v=b.dataset;
  if(v.import)importPlan();
- if(v.page)showPage(v.page);
+ if(v.page){if(v.page==='auction'&&nowCN().slice(8)>='092000'&&nowCN().slice(8)<'092500'){afilter='paths';$$('[data-a]').forEach(x=>x.classList.toggle('active',x.dataset.a===afilter))}showPage(v.page)}
  if(v.set)switchGroup(v.set);
  if(v.a){afilter=v.a;$$('[data-a]').forEach(x=>x.classList.toggle('active',x.dataset.a===afilter));drawAuction()}
  if(v.symbol){
@@ -508,8 +510,9 @@ document.addEventListener('visibilitychange',()=>{if(pageWindow()){refresh();sca
 $('brand').onclick=e=>{e.preventDefault();showPage('market')};
 $$('[data-a]').forEach(b=>b.classList.toggle('active',b.dataset.a===afilter));
 $$('[data-set]').forEach(b=>b.classList.toggle('active',b.dataset.set===group));
-TideLadder.start();TideImports.status();updateHeld();stat();indices();drawRows();detail();drawEvents();drawAuction();
+TidePaths.init();TideLadder.start();TideImports.status();updateHeld();stat();indices();drawRows();detail();drawEvents();drawAuction();
 if(viewPlan||(!onMarket&&window.planEntry&&!hasPlan&&!watch.length&&!expired))showPage('auction');
+if(openView==='paths'){document.querySelector('[data-a=paths]').click();showPage('auction')}
 if(openView==='feed')showPage('feed');
 if(openView==='ladder')showPage('ladder');
 if(openView==='streak'){document.querySelector('[data-a=ladder]').click();showPage('auction')}

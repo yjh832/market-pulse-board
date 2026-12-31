@@ -138,7 +138,7 @@ const TideLadder=(()=>{
   const {r,a}=z;
   const facts=a?'<div class="ld-facts"><b class="'+cls(z.gap)+'">'+pc(z.gap)+'</b> · '+cash(z.money)+'元<small>量占比 '+(z.ratio===null?'待核':z.ratio.toFixed(2)+'%')+' · 买量 '+(a.bid===null?'待核':pct(a.bid,1))+'</small><small>'+clockOf(a.tm)+(z.band===5?' · 涨停开':'')+'</small></div>':
    '<div class="ld-facts">昨收 '+(r.p/100).toFixed(2)+' 元<small>'+r.h+' 进 '+(r.h+1)+' · '+(d.done?'缺快照':'待竞价')+'</small></div>';
-  return '<article class="ld-auction'+mark(r,d)+'"><div>'+symbol(r)+(a?'<small>'+r.h+' 进 '+(r.h+1)+'</small>':'')+'</div>'+facts+reason(r,d)+'</article>'
+  return '<article class="ld-auction'+mark(r,d)+'"><div>'+symbol(r)+TidePaths.inline(r.k,data.day)+(a?'<small>'+r.h+' 进 '+(r.h+1)+'</small>':'')+'</div>'+facts+reason(r,d)+'</article>'
  }
  function auction(){
   id('bookRules').hidden=true;
