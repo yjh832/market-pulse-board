@@ -4,24 +4,24 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c2b38"><meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="tide-release" content="paths4">
+<meta name="tide-release" content="holdlive1">
 <title>观潮 · 沪深行情</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./screen.css?v=paths4">
-<script defer src="./engine.js?v=paths4"></script>
+<link rel="stylesheet" href="./screen.css?v=holdlive1">
+<script defer src="./engine.js?v=holdlive1"></script>
 <script defer src="./universe.js?v=20261231"></script>
 <script defer src="./market.js?v=20261231"></script>
-<script defer src="./auction.js?v=paths4"></script>
-<script defer src="./imports.js?v=paths4"></script>
-<script defer src="./holdings.js?v=paths4"></script>
-<link rel="stylesheet" href="./opening-paths.css?v=paths4">
-<script defer src="./opening-paths.js?v=paths4"></script>
-<script defer src="./live.js?v=paths4"></script>
-<link rel="stylesheet" href="./ladder.css?v=paths4">
-<script defer src="./ladder-core.js?v=paths4"></script>
-<script defer src="./ladder.js?v=paths4"></script>
-<script defer src="./personal.js?v=paths4"></script>
+<script defer src="./auction.js?v=holdlive1"></script>
+<script defer src="./imports.js?v=holdlive1"></script>
+<script defer src="./holdings.js?v=holdlive1"></script>
+<link rel="stylesheet" href="./opening-paths.css?v=holdlive1">
+<script defer src="./opening-paths.js?v=holdlive1"></script>
+<script defer src="./live.js?v=holdlive1"></script>
+<link rel="stylesheet" href="./ladder.css?v=holdlive1">
+<script defer src="./ladder-core.js?v=holdlive1"></script>
+<script defer src="./ladder.js?v=holdlive1"></script>
+<script defer src="./personal.js?v=holdlive1"></script>
 </head>
 <body>
 <header><div class="bar wrap">
@@ -29,26 +29,26 @@
 <div class="tools">
 <button id="refresh" aria-label="立即刷新" title="立即刷新"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></svg></button>
 <button id="notify" aria-label="提醒设置" title="提醒设置"><svg viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20q2 3 4 0"/></svg><span>提醒</span></button>
-<button id="edit">管理自选</button>
+<button id="edit">持仓同步</button>
 </div></div></header>
 <main class="wrap">
 <div class="status"><div><i id="lamp"></i><b id="mode">连接中</b><time id="clock"></time></div><small id="sync">获取行情中</small></div>
 <div role="status" id="daynote" class="callout">正在打开看板…</div><div role="status" id="failure" hidden></div>
-<div class="planbar" id="planbar" hidden><span id="planstate"></span><button id="recover" type="button" class="minor">导入计划</button><button id="transfer" type="button" class="primary" hidden>复制当日名单</button><button id="retry" class="minor" hidden>重试</button></div>
-<div id="pairLine"><button id="personalSync" type="button" title="个人计划和自选">检查同步中</button><button type="button" id="pairOther" hidden>绑定另一浏览器</button><button id="importShot" type="button" disabled><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m3 17 4-3 3 2 5-5 6 6"/></svg>导入持仓截图</button></div>
-<input type="file" id="holdingFiles" accept="image/*" multiple hidden>
+<div class="planbar" id="planbar" hidden><span id="planstate"></span><button id="recover" type="button" class="minor">导入计划</button><button id="transfer" type="button" class="primary" hidden>复制当日计划</button><button id="retry" class="minor" hidden>重试</button></div>
+<div id="pairLine"><button id="personalSync" type="button" title="个人计划和持仓">检查同步中</button><button type="button" id="pairOther" hidden>绑定另一浏览器</button></div>
 <div id="localStatus" class="callout" role="status" hidden></div>
 <textarea id="pairText" autocomplete="off" spellcheck="false" aria-label="仅本人使用的绑定链接" readonly hidden></textarea>
 <div id="handoff" hidden><span id="handoffNote" role="status"></span><button id="hideLink" type="button" hidden>移除链接中的名单</button></div>
 <button class="minor" id="resolveLive" type="button" hidden>核对同步</button><div id="syncDetail" aria-live="polite"></div>
+<button id="holdingStatus" type="button" data-state="unbound" title="查看持仓同步详情"><b id="holdingLabel">核对持仓中</b><span id="holdingTime"></span><span aria-hidden="true">›</span></button>
 <div id="indices" aria-label="市场指数"></div>
 <nav><button class="active" data-page="market">行情 · 分时</button><button data-page="auction">开盘竞价</button><button data-page="ladder">连板梯队</button><button data-page="feed">提醒记录 <em id="count">0</em></button></nav>
 <div id="market" class="page">
 <section class="card listpane">
-<div class="switch"><button data-set="watch" class="active">自选</button><button data-set="plan">今日计划</button><button data-set="extra">计划外</button></div>
+<div class="switch"><button data-set="watch" class="active">持仓</button><button data-set="plan">今日计划</button><button data-set="extra">计划外</button></div>
 <div class="cols"><span>名称 / 代码</span><span>最新价</span><span>涨跌幅</span></div>
 <div id="rows"></div>
-<button id="add" class="flat">＋ 编辑观察名单</button>
+
 </section>
 <div class="right">
 <section class="card detail" id="detail">
@@ -65,7 +65,7 @@
 <section id="auction" class="page card" hidden>
 <div class="title"><h2>开盘竞价</h2><small id="auctiondate"></small></div>
 <div id="aucmsg" class="callout"></div>
-<div class="filters"><button data-a="paths">竞价走势</button><button data-a="plan" class="active">计划内</button><button data-a="hold" hidden>自选</button><button data-a="ladder">二板及以上</button><button data-a="extra">外部首板</button><button data-a="broad">扩展主板</button><button data-a="match">仅看命中</button></div>
+<div class="filters"><button data-a="paths">竞价走势</button><button data-a="plan" class="active">计划内</button><button data-a="hold" hidden>持仓</button><button data-a="ladder">二板及以上</button><button data-a="extra">外部首板</button><button data-a="broad">扩展主板</button><button data-a="match">仅看命中</button></div>
 <div id="pathTools" hidden><input id="pathFind" placeholder="搜索名称或代码" type="search" aria-label="搜索竞价走势" maxlength="24"><div id="pathFilters" role="group" aria-label="选择竞价走势"></div></div>
 <details id="pathRules"><summary>四种走势怎么判断 · 试行规则</summary>
 <p>只看 09:20 到 09:25。涨幅以昨收计算，阈值用于观察。09:25 前是暂判，最后用开盘价复核。匹配量是每个时刻可撮合的数量，不能累加。</p>
@@ -74,7 +74,7 @@
 <p><b>尾段突拉</b>　相对 09:24:45 起的第一条有效快照，抬升至少 1 个百分点至 3% 或以上。距高点不超过 1 个百分点，匹配量增加。</p>
 <p><b>强转弱</b>　起点在 3% 或以上，回落至少 1.5 个百分点，或跌回 3% 以下且回落至少 0.5 个百分点。</p>
 <p>重叠时依次检查强转弱、尾段突拉、弱转强、持续强势。观察不足 45 秒、起止点缺失、成交未确认或数据冲突会显示待核。未满足四种条件时显示未成形。不同来源的快照频率可能不同。</p></details>
-<div id="ascope" class="scope"></div><div id="atable"></div>
+<p id="positionCaution" hidden>当前显示上次持仓，操作前请核对同花顺。</p><div id="ascope" class="scope"></div><div id="atable"></div>
 <details open><summary>筛选口径</summary><p id="explain"></p><p id="bookRules">五档买量占买卖总量至少 50%，前两档买量占前两档买卖总量至少 45%，单档最大买量占五档委买不超过 70%。盘口是撮合后快照，挂单可能撤销。五档不全时仍提示量价达标。缺竞价成交或五日量时不报命中。</p></details>
 </section>
 <section id="feed" class="page card" hidden>
@@ -82,7 +82,7 @@
 <p class="note">“主机”标记的是后台监测记录。恢复连接后补齐当日及上一交易日最近的记录。此浏览器最多保留 120 条。</p>
 <div id="events"></div>
 </section>
-<footer><span>观潮 2.4 · 北京时间 · 腾讯公开行情，可能延迟</span><button id="help">数据与提醒规则 ↗</button></footer>
+<footer><span>观潮 2.5 · 北京时间 · 腾讯公开行情，可能延迟</span><button id="help">数据与提醒规则 ↗</button></footer>
 </main>
 <dialog id="panel"><form method="dialog" class="title"><h2 id="paneltitle"></h2><button class="close" aria-label="关闭">×</button></form><div id="content"></div></dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>

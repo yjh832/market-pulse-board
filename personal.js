@@ -3,29 +3,12 @@
  const note=document.getElementById('daynote');
  const message=t=>{note.hidden=!t;note.textContent=t};
  const today=nowCN().slice(0,8);
- const version={startDate:today,daily:'',watch:'',watchDate:''};
+ const version={startDate:today,daily:''};
  const hash=new URLSearchParams(location.hash.slice(1));
  const pair=hash.get('pair');
  const device=pair&&hash.get('device');
  const incoming=!!pair||hash.has('plan')||hash.has('watch');
- const localVersion=/^[0-9]{8}$/.test(hash.get('wv'))?hash.get('wv'):'';
- window.watchVersion=localVersion;
  window.watchEntry=['watch','market'].includes(new URLSearchParams(location.search).get('view'));
- const getWatch=async key=>{
-  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),4200);
-  try{
-   const r=await fetch('./watch.json?v='+Math.floor(Date.now()/60000),{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:ctrl.signal});
-   if(!r.ok)throw Error('unavailable');
-   const doc=await r.json();
-   if(!/^[0-9]{8}$/.test(doc.asof)||doc.v!==1)throw Error('invalid');
-   const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(doc.iv),additionalData:new TextEncoder().encode('tide/watch/'+doc.asof)},key,bytes(doc.data));
-   const unpack=JSON.parse(new TextDecoder().decode(data));
-   const codes=Array.isArray(unpack)?unpack:unpack.codes;
-   if(doc.asof===floorDay&&Array.isArray(unpack.basis))window.holdBases=unpack.basis.filter(r=>codes.includes(r[0])&&r[1]>0&&r[2]>0).map(([k,med,price,n])=>({k,med,price,n}));
-   if(!Array.isArray(codes)||!codes.length||codes.length>24||codes.some(k=>!stockKey(k))||new Set(codes).size!==codes.length)throw Error('invalid codes');
-   window.syncedWatch={asof:doc.asof,codes,id:doc.iv};version.watch=doc.iv;version.watchDate=doc.asof
-  }catch{window.watchUnavailable=true}finally{clearTimeout(timer)}
- };
  const openPlan=new URLSearchParams(location.search).get('view')==='plan';
  const dated=hash.get('v')===auctionDay&&hash.has('plan');
  const snapshot=dated?parseSpec(location.hash):null;
@@ -57,11 +40,12 @@
   if(window.tideStarted)return;
   window.tideStarted=true;
   window.hasWriteKey=!!writeKey;
+  window.hasPositionKey=!!key;
   TideImports.accept();
-  const s=document.createElement('script');s.src='./board.js?v=paths4';
+  const s=document.createElement('script');s.src='./board.js?v=holdlive1';
   s.onload=()=>{
    installUpdates(version);
-   if(window.personalSaved||key&&window.syncedWatch)TideLive.start(key,writeKey);
+   if(key)TideLive.start(key,writeKey);
    else TideLive.start(null)
   };
   s.onerror=()=>message('看板未能加载，请刷新重试。');
@@ -77,14 +61,10 @@
   if(Array.isArray(parsed)&&parsed.length===snapshot.plan.length&&parsed.every(n=>typeof n==='string'&&n.length<30))names=parsed;
  }catch{}
  if(hash.get('local')==='1'&&!pair){
-  const incomingWatch=parseSpec(location.hash).watch;
   const withPlan=valid&&fallback;
-  const withWatch=hash.has('manual')&&incomingWatch.length&&incomingWatch.length===hash.get('watch').split(',').length&&localVersion&&localVersion<=today;
-  if(withPlan||withWatch){
-   const label=withWatch&&withPlan?'自选和竞价计划':withWatch?'自选':'竞价计划';
-   if(confirm('用本人分享的名单更新本机'+label+'？请仅接受来自自己设备的链接。')){
+  if(withPlan){
+   if(confirm('用本人分享的名单更新本机竞价计划？请仅接受来自自己设备的链接。')){
     try{
-     if(withWatch)TideImports.setWatch(incomingWatch,{});
      if(withPlan&&!hash.has('rules')){window.activePlan=snapshot.plan;window.planSource='已导入'}
      if(withPlan&&hash.has('rules')){
       const items=snapshot.plan.map(({rules,group,...v},i)=>({...v,n:names[i]||v.k.slice(2)}));
@@ -95,8 +75,6 @@
    }
   }
  }
- window.hasSnapshot=!!fallback;
- if(!hash.has('local')&&hash.has('watch'))window.initialWatch=parseSpec(location.hash).watch;
  if(fallback&&!hash.has('local')){
   window.activePlan=snapshot.plan;window.planSource=pair?'扫码名单':'已导入';
  }
@@ -120,19 +98,22 @@
    key=await crypto.subtle.importKey('raw',bytes(pair),'AES-GCM',false,['decrypt']);
   }
   if(!key){
+   writeKey=null;
    message(hash.has('plan')&&!fallback?'扫码名单与本次交易日不符，请使用当日入口。':'');
    return
   }
   window.planEntry=true;
-  await getWatch(key);
-  if(window.syncedWatch&&device&&/^[\w-]{43}$/.test(device)){
+  if(pair){
+   try{await TideLive.verify(key)}catch{key=null;writeKey=null;throw Error('binding')}
+  }
+  if(pair&&device&&/^[\w-]{43}$/.test(device)){
    writeKey=await TideLive.importKey(device);
    if(db)try{await request(db.transaction('links','readwrite').objectStore('links').put(writeKey,'writer'))}catch{window.watchUnsaved=true}
   }
-  if(pair&&db&&window.syncedWatch){
+  if(pair&&db){
    try{await request(db.transaction('links','readwrite').objectStore('links').put(key,'viewer'))}catch{window.watchUnsaved=true}
   }
-  window.personalSaved=!!db&&(!pair||!!window.syncedWatch&&!window.watchUnsaved);
+  window.personalSaved=!!db&&!window.watchUnsaved;
   if(today>auctionDay){
    try{const old=await readDaily();version.daily=old.iv}catch{}
    return
@@ -164,16 +145,15 @@
   message(fallback?'同步暂不可用，已显示二维码内的当日名单。':'个人计划同步失败，请重试或导入完整的个人链接。')
  }finally{
   db?.close();
-  if(today>auctionDay)message(window.syncedWatch||window.initialWatch?.length?'':shortDate(auctionDay)+' 的竞价计划已结束，等待新计划。');
-  if(window.watchUnavailable&&!fallback)message('自选同步暂不可用，显示当前设备或链接中的自选。');
-  if(window.watchUnsaved)message('本次已载入自选。此浏览器未保存配对，下次请重新扫码。');
-  if(pair&&window.personalSaved&&window.syncedWatch&&/^[a-zA-Z0-9_-]{43}$/.test(pair)){
+  if(today>auctionDay&&!window.planSyncFailed)message(key?'':shortDate(auctionDay)+' 的竞价计划已结束，等待新计划。');
+  if(window.watchUnsaved)message('本次已完成绑定。此浏览器未保存配对，下次请重新扫码。');
+  if(pair&&window.personalSaved&&/^[a-zA-Z0-9_-]{43}$/.test(pair)){
    const button=document.getElementById('pairOther');
    button.hidden=false;
    if(device)button.textContent='复制双向绑定链接';
    button.onclick=()=>{
-    if(!confirm(device?'此私人链接允许其他设备修改计划和自选。只粘贴到本人常用浏览器或主屏幕观潮，切勿转发。':'复制的私人链接可让另一浏览器持续查看今后的计划和自选。只粘贴到自己的浏览器，请勿转发。'))return;
-    const dest=new URL(location.pathname,location.origin);dest.search=device?'?view=market&rev=paths4':'?view=plan&rev=paths4';dest.hash='pair='+pair+(device?'&device='+device:'');
+    if(!confirm(device?'此私人链接允许其他设备修改计划并查看持仓。只粘贴到本人常用浏览器或主屏幕观潮，切勿转发。':'复制的私人链接可让另一浏览器持续查看今后的计划和持仓。只粘贴到自己的浏览器，请勿转发。'))return;
+    const dest=new URL(location.pathname,location.origin);dest.search=device?'?view=market&rev=holdlive1':'?view=plan&rev=holdlive1';dest.hash='pair='+pair+(device?'&device='+device:'');
     const done=()=>message('已复制私人绑定链接。粘贴到常用浏览器的地址栏，显示「自动同步已开启」后收藏首页。');
     const manual=()=>{const box=document.getElementById('pairText');box.hidden=false;box.value=dest.href;box.focus();box.select();message('长按下方链接，复制到自己的常用浏览器。');setTimeout(()=>{box.value='';box.hidden=true},60000)};
     if(navigator.clipboard?.writeText)navigator.clipboard.writeText(dest.href).then(done,manual);else manual()
@@ -207,7 +187,7 @@ function installUpdates(version){
   return
  }
  let busy=false,last=0;
- const prompt=()=>{el.textContent='自动同步已开启';el.title='每分钟核对计划和自选，点击立即检查'};
+ const prompt=()=>{el.textContent='自动同步已开启';el.title='实时接收持仓，每分钟核对计划，点击立即检查'};
  prompt();
  async function check(manual=false){
   if(busy||document.hidden||document.querySelector('dialog[open]')||(!manual&&Date.now()-last<2500))return;
@@ -220,9 +200,9 @@ function installUpdates(version){
    return response.json()
   };
   try{
-   const [d,w]=await Promise.all([read('daily'),read('watch')]);
-   if(!/^\d{8}$/.test(d.day)||!/^\d{8}$/.test(w.asof)||!d.iv||!w.iv)throw Error('invalid release');
-   const changed=d.day>auctionDay||d.day===auctionDay&&d.iv!==version.daily||w.asof>version.watchDate||w.asof===version.watchDate&&w.iv!==version.watch;
+   const d=await read('daily');
+   if(!/^\d{8}$/.test(d.day)||!d.iv)throw Error('invalid release');
+   const changed=d.day>auctionDay||d.day===auctionDay&&d.iv!==version.daily;
    const rolled=version.startDate<=auctionDay&&nowCN().slice(0,8)>auctionDay;
    if((changed||rolled)&&!document.querySelector('dialog[open]')&&!document.hidden){
     const dest=new URL(location.pathname,location.origin);
@@ -230,7 +210,7 @@ function installUpdates(version){
     dest.searchParams.set('update',String(tick));
     if(location.search!==dest.search){location.replace(dest.href);return}
    }
-   if(!changed){if(manual){el.textContent='已是最新';setTimeout(prompt,2500)}else prompt()}
+   if(!changed){if(manual){el.textContent='已检查计划';setTimeout(prompt,2500)}else prompt()}
    else el.textContent='等待更新，稍后重试'
   }catch{el.textContent='同步待重试'}
   finally{clearTimeout(t);busy=false}
@@ -241,5 +221,5 @@ function installUpdates(version){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check(true)});
  window.addEventListener('online',()=>check(true));
  setInterval(()=>check(),60000);
- if(!version.daily||!version.watch||version.startDate>auctionDay)setTimeout(()=>check(),1200)
+ if(!version.daily||version.startDate>auctionDay)setTimeout(()=>check(),1200)
 }

@@ -1,7 +1,7 @@
 'use strict';
 // Incoming lists live only in the sending tab until the board has checked them.
 const TideImports=(()=>{
- const PLAN='tide:t1-plan',LOCAL='tide:manual-watch',INBOX='tide:incoming-v1';
+ const PLAN='tide:t1-plan',INBOX='tide:incoming-v1';
  const get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
  const erase=k=>{try{localStorage.removeItem(k)}catch{}};
  const between=(v,l,h)=>Number.isFinite(v)&&v>=l&&v<=h;
@@ -15,20 +15,6 @@ const TideImports=(()=>{
     between(r.price,.01,100000)&&between(r.low,-20,20)&&between(r.high,r.low,20)&&
     between(r.med,.01,1e9)&&between(r.lots,.01,1e9)&&between(r.floor,0,1e5)&&between(r.trigger,0,1e5))&&
    new Set(d.items.map(r=>r.k)).size===d.items.length
- }
- function localWatch(){
-  const m=get(LOCAL);
-  if(!date(m?.asof)||!Array.isArray(m.codes)||m.codes.length>24||!m.codes.every(k=>typeof k==='string'&&stockKey(k)))return null;
-  const release=window.syncedWatch?.asof||'';
-  if(release>m.asof){erase(LOCAL);return null}
-  return m
- }
- function setWatch(codes,names){
-  const clock=nowCN();
-  const asof=[floorDay,window.syncedWatch?.asof||'',clock.slice(8,12)>='1500'?clock.slice(0,8):''].sort().pop();
-  const labels=Object.fromEntries(codes.filter(k=>names[k]).map(k=>[k,names[k]]));
-  const data={asof,codes,names:labels};
-  localStorage.setItem(LOCAL,JSON.stringify(data));return data
  }
  const messages=[];
  function accept(){
@@ -76,18 +62,12 @@ const TideImports=(()=>{
   };
   messages.forEach(m=>add(m));
   if(window.tidePlan)add('T1 计划 '+window.tidePlan.items.length+' 只 · 交易日更换后失效。',window.hasWriteKey?'恢复默认计划':'取消本机计划',()=>{
-   if(!confirm(window.hasWriteKey?'所有配对设备将恢复默认计划，自选不变。继续？':'取消本机 T1 计划并重新读取已绑定的计划？自选不变。'))return;
+   if(!confirm(window.hasWriteKey?'所有配对设备将恢复默认计划，持仓不变。继续？':'取消本机 T1 计划并重新读取已绑定的计划？持仓不变。'))return;
    if(window.hasWriteKey)TideLive.queue('plan',null);
-   erase(PLAN);localStorage.setItem('tide:list',JSON.stringify(specText(watch,[])));
+   erase(PLAN);localStorage.setItem('tide:list',JSON.stringify(specText([],[])));
    location.replace(location.pathname+'?view=plan')
-  });
-  const m=localWatch();
-  if(m)add('自选 '+m.codes.length+(window.hasWriteKey?' 只 · 查看上方实时连接状态。':' 只 · 本机修改需要双向绑定才能发给其他设备。'),window.syncedWatch?'恢复同步自选':'',()=>{
-   if(!confirm(window.hasWriteKey?'所有配对设备将恢复默认自选，计划不变。继续？':'用已绑定的最新自选替换本机自选？计划不变。'))return;
-   if(window.hasWriteKey)TideLive.queue('watch',null);
-   erase(LOCAL);erase('tide:watchRelease');erase('tide:watchDate');location.replace(location.pathname+'?view=watch')
   });
   box.hidden=!box.childElementCount;
  }
- return {accept,status,localWatch,setWatch,valid,validRules}
+ return {accept,status,valid,validRules}
 })();

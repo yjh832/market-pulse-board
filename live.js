@@ -11,17 +11,22 @@ const TideLive=(()=>{
  let client,descriptor,reader,writer,last=0,opened=false,started=false,connected=false,phase='',note='',reopen=false,testId='',lastSend=0;
  const pending=kind=>'outbox:'+kind,rev=kind=>'rev:'+kind;
  const online=()=>client?.connected&&connected&&Date.now()-last<65000;
- const hasPending=()=>['watch','plan'].some(k=>get(pending(k)));
+ const hasPending=()=>!!get(pending('plan'));
+ // Retire unsent legacy edits without ever sending them to the host.
+ if(get(pending('watch')))set('backup:watch',get(pending('watch')));
+ remove(pending('watch'));remove('compare:watch');
  function state(){
   if(!started)return;
+  TideHoldings.paint();
   const status=$('syncDetail');
   let line=online()?('实时连接 · '+phase+' · '+clockOf(nowCN(last))):opened?'等待主机回应，行情独立更新':'连接中断，正在重试。行情独立更新';
   if(!writer)line+=' · 只接收';
-  else line+=hasPending()?' · 名单待同步':' · 双向同步';
+  else line+=hasPending()?' · 名单待同步':' · 计划双向同步';
   status.textContent=line+(note?'。'+note:'');
   if($('pushStatus'))$('pushStatus').textContent=pushMessage();
  }
  function queue(kind,value){
+  if(kind!=='plan')return;
   const d={kind,value,id:random(),baseRev:get(rev(kind),0),created:Date.now()};
   set(pending(kind),d);
   note='';state();
@@ -41,7 +46,7 @@ const TideLive=(()=>{
   const local=get(pending(kind)),old=get(rev(kind),0);
   if(local?.id===field.request){
    remove(pending(kind));set(rev(kind),field.rev);set('received:'+kind,true);
-   note='主机已确认'+(kind==='plan'?'计划':'自选');return
+   note='主机已确认计划';return
   }
   if(field.rev<=old)return;
   if(local&&writer&&local.created>=field.stamp-5000&&local.baseRev===0&&old===0){
@@ -54,21 +59,15 @@ const TideLive=(()=>{
    }
    set('backup:'+kind,local);remove(pending(kind))
   }
-  if(kind==='watch'){
-   if(value&&(!Array.isArray(value.codes)||!value.codes.every(stockKey)||value.codes.length>24||!/^\d{8}$/.test(value.asof)||value.asof<(window.syncedWatch?.asof||'')))return;
-   if(value)set('manual-watch',value);
-   else{remove('manual-watch');remove('watchRelease');remove('watchDate')}
-  }else{
-   if(value&&(!TideImports.valid(value)||value.base!==floorDay||nowCN().slice(0,8)>auctionDay||value.target&&value.target!==auctionDay))return;
-   if(value)set('t1-plan',value);
-   else{remove('t1-plan');set('list',specText(watch,[]))}
-  }
+  if(value&&(!TideImports.valid(value)||value.base!==floorDay||nowCN().slice(0,8)>auctionDay||value.target&&value.target!==auctionDay))return;
+  if(value)set('t1-plan',value);
+  else{remove('t1-plan');set('list',specText([],[]))}
   set(rev(kind),field.rev);set('received:'+kind,true);reopen=true
  }
  function resolve(){
-  for(const kind of ['watch','plan']){
+  for(const kind of ['plan']){
    const incoming=get('compare:'+kind),local=get(pending(kind));if(!incoming||!local)continue;
-   const label=kind==='watch'?'自选':'计划',count=v=>(v?.codes||v?.items||[]).length;
+   const label='计划',count=v=>(v?.codes||v?.items||[]).length;
    if(confirm(label+'有两个版本。使用主机的 '+count(incoming.value)+' 只替换本机的 '+count(local.value)+' 只？取消将保留本机版本。')){
     set('backup:'+kind,local);remove(pending(kind));apply(kind,incoming)
    }else{
@@ -107,7 +106,7 @@ const TideLive=(()=>{
  }
  function flush(){
   if(!writer||!online())return;
-  for(const kind of ['plan','watch']){
+  for(const kind of ['plan']){
    const d=get(pending(kind));if(!d||get('compare:'+kind))continue;
    if(Date.now()-d.created>12*3600e3||kind==='plan'&&d.value&&d.value.base!==floorDay){
     note='待发送的名单已过期或交易日未更新，请核对';continue
@@ -115,6 +114,25 @@ const TideLive=(()=>{
    send(d,true).catch(()=>{note='发送待重试';state()})
   }
   lastSend=Date.now()
+ }
+ // Keep only authenticated ciphertext for offline display. A cache hit is never live.
+ const cache='positions-cache-v1',aad=txt.encode('tide/positions-cache/v1');
+ const encoded=a=>btoa(Array.from(new Uint8Array(a),v=>String.fromCharCode(v)).join(''));
+ let cachedAt=0;
+ async function remember(positions,at){
+  if(!positions.value||!reader)return;
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad},reader,txt.encode(JSON.stringify({positions,at})));
+  if(at<=cachedAt)return;
+  cachedAt=at;set(cache,{iv:encoded(iv),data:encoded(data)})
+ }
+ async function restore(){
+  const packet=get(cache);if(!packet||!reader)return;
+  try{
+   const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(packet.iv),additionalData:aad},reader,bytes(packet.data));
+   const {positions,at}=JSON.parse(new TextDecoder().decode(raw));
+   if(TideHoldings.receive(positions,at,true))cachedAt=at
+  }catch{}
  }
  async function receive(route,data){
   if(route!==descriptor.topic+'/state'||data.length<32||data.length>350000)return;
@@ -125,29 +143,42 @@ const TideLive=(()=>{
    note=m.ok?'测试已提交，请检查手机通知':'推送服务未确认，请重试';set('pushStatus',m.ok?'submitted':'failed');state();return
   }
   if(m.type==='conflict'&&get(pending(m.kind))?.id===m.ack){note='主机未接收此版本，请核对日期和名单';state();return}
+  if(m.type==='positions'){
+   if(TideHoldings.receive(m.positions,m.at))remember(m.positions,m.at).catch(()=>{});
+   return
+  }
   if(m.type!=='state'||!m.fields)return;
   const first=!connected;last=Date.now();connected=true;
-  phase=m.active?'主机'+m.phase:'主机暂未采样';
+  phase=m.active?'主机'+m.phase:'行情未采样';
+  if(m.positions&&TideHoldings.receive(m.positions,m.at))remember(m.positions,m.at).catch(()=>{});
   addEvents(m.events);
   if(m.ladder)TideLadder.receive(m.ladder);
   if(m.opening)TidePaths.receive(m.opening);
   if(!bad()){
-   for(const k of ['watch','plan'])if(m.fields[k])apply(k,m.fields[k]);
+   if(m.fields.plan)apply('plan',m.fields.plan);
    if(first||Date.now()-lastSend>10000)flush();
    if(reopen&&!hasPending())return reload()
   }
   state()
  }
  function request(){if(client?.connected)send({kind:'hello'}).catch(()=>{});state()}
- async function prepare(key,writeKey){
-  if(!key)return;
-  const response=await fetch('./link.json?v=2',{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+ async function verify(key){
+  if(!key)throw Error('binding');
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8500);
+  let response;
+  try{response=await fetch('./link.json?v=2',{signal:ctrl.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'})}
+  finally{clearTimeout(timer)}
   if(!response.ok)throw Error('link');
   const doc=await response.json();
   const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(doc.iv),additionalData:txt.encode('tide/live/v2')},key,bytes(doc.data));
   descriptor=JSON.parse(new TextDecoder().decode(data));
   if(!/^tide\/v2\/[-\w]{43}$/.test(descriptor.topic))throw Error('configuration');
-  reader=await importKey(descriptor.reader);writer=writeKey;
+  reader=await importKey(descriptor.reader);
+ }
+ async function prepare(key,writeKey){
+  if(!reader)await verify(key);
+  writer=writeKey;
+  await restore();
   await new Promise((yes,no)=>{
    const s=document.createElement('script');s.src='./vendor/mqtt.js?v=5141';s.onload=yes;s.onerror=no;document.head.append(s)
   });
@@ -210,5 +241,5 @@ const TideLive=(()=>{
    }catch{$('pushStatus').textContent='关闭未完成，请检查系统通知权限。'}
   }
  }
- return {start,queue,request,pushUI,importKey,canWrite:()=>!!writer}
+ return {start,queue,request,pushUI,importKey,verify,online,canWrite:()=>!!writer}
 })();
