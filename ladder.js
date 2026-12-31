@@ -36,7 +36,7 @@ const TideLadder=(()=>{
    sync={day:packet.day,locked:packet.locked,latest:packet.latest,final:packet.final};
    save('ladder:locked:v2',sync)
   }
-  merge(packet,false);paint()
+  merge(packet,false);paint();TideDay.update()
  }
  function requestData(force=false){
   if(request||!force&&Date.now()-lastLoad<60000)return request;
@@ -49,7 +49,7 @@ const TideLadder=(()=>{
     if(!acceptData(d))throw Error();
     error=''
    }).catch(()=>{error='梯队数据暂不可用。'}).finally(()=>{
-    clearTimeout(timer);request=null;paint();collect()
+    clearTimeout(timer);request=null;paint();TideDay.update();collect()
    });
   return request
  }
@@ -74,7 +74,7 @@ const TideLadder=(()=>{
   return data&&!stale()&&!id('ladder').hidden&&nowCN()>=data.day+'093000'?data.rows.map(r=>r.k):[]
  }
  function symbol(r){
-  return '<button class="ld-symbol" data-symbol="'+r.k+'" title="打开分时">'+str(r.n)+' <span>↗</span></button><small>'+r.k.slice(2)+' · '+str(r.theme?.label||r.industry||'行业待核')+'</small>'
+  return '<button class="ld-symbol" data-tier="'+label(r.h)+'" data-symbol="'+r.k+'" title="查看分时、日 K 和逐日复盘">'+str(r.n)+' <span>↗</span></button><small>'+r.k.slice(2)+' · '+str(r.theme?.label||r.industry||'行业待核')+'</small>'
  }
  function progress(r){
   const q=quotes[r.k];
@@ -182,5 +182,6 @@ const TideLadder=(()=>{
    if(x.slice(8,12)==='0930')paint()
   },10000)
  }
- return {start,keys,receive,paint,auction,reload}
+ function asOf(k,d){return data?.prior===d?data.rows.find(r=>r.k===k):null}
+ return {start,keys,receive,paint,auction,reload,asOf}
 })();

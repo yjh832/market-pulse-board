@@ -3,14 +3,15 @@ const save=(key,val)=>{try{localStorage.setItem('tide:'+key,JSON.stringify(val))
 const read=(key,d)=>{try{return JSON.parse(localStorage.getItem('tide:'+key))??d}catch{return d}};
 const spec=parseSpec(read('list',''));
 let watch=[],positionNames={};
-let plan=nowCN().slice(0,8)>auctionDay?[]:(window.activePlan||spec.plan);
-if(window.activePlan||spec.watch.length)save('list',specText([],plan));
+let preview=!!window.planPreview;
+let plan=window.tidePlan?window.activePlan:nowCN().slice(0,8)>auctionDay?[]:(window.activePlan||spec.plan);
+if(!preview&&(window.activePlan||spec.watch.length))save('list',specText([],plan));
 const nameStore='names:'+auctionDay;
-if(window.planNames)save(nameStore,window.planNames);
-const planNames=window.planNames||read(nameStore,{});
-const hasPlan=plan.length>0;
+if(!preview&&window.planNames)save(nameStore,window.planNames);
+let planNames=window.planNames||read(nameStore,{});
+let hasPlan=plan.length>0;
 const expired=nowCN().slice(0,8)>auctionDay;
-const planTitle='计划内'+(hasPlan?' '+plan.length:'');
+let planTitle='计划内'+(hasPlan?' '+plan.length:'');
 const openView=new URLSearchParams(location.search).get('view');
 const onMarket=openView==='market'||openView==='watch';
 const viewPlan=hasPlan&&!onMarket&&(openView==='plan'||window.planHandoff&&!window.watchEntry||currentWindow(nowCN()));
@@ -23,11 +24,19 @@ $('retry').onclick=()=>location.reload();
 document.querySelector('[data-a=plan]').textContent=planTitle;
 document.querySelector('[data-set=watch]').textContent=watch.length?'持仓 '+watch.length:'持仓';
 const planButton=document.querySelector('[data-set=plan]');
-planButton.textContent=expired?'计划过期':planTitle;
+planButton.textContent=preview?'次日计划 '+plan.length:expired?'计划过期':planTitle;
+if(preview)$('planstate').textContent='T1 次日计划 · '+plan.length+' 只';
+function planNote(){
+ if(!window.tidePlan||window.watchUnsaved)return;
+ if(window.planSyncFailed)$('daynote').textContent='已载入 T1 计划，默认计划暂不可用。';
+ else if(expired)$('daynote').hidden=true;
+ $('handoff').hidden=true
+}
+planNote();
 // Only transfer the current selection. Keep the reusable pairing key out of the address.
 function browserLink(){
  const url=new URL(location.pathname,location.origin);
- url.search='?view=plan&rev=holdlive1';
+ url.search='?view=plan&rev=planday2';
  let fragment=specText([],plan).replace('&watch=','');
  if(window.tidePlan)fragment+='&local=1';
  const names=plan.map(v=>planNames[v.k]||quotes[v.k]?.name||priorSession.stocks.find(s=>s.k===v.k)?.n||'');
@@ -68,17 +77,17 @@ async function transfer(){
   showHandoff('已复制，请粘贴到 Safari 或 Chrome 地址栏。链接含当日计划，请勿转发。')
  }catch{manualCopy(url)}
 }
-const allPools=pools(plan);
+let allPools=pools(preview?[]:plan);
 let tab='market',group=viewPlan?'plan':'watch',afilter=plan.length||window.planEntry?'plan':'extra';
 let selected=(viewPlan?plan[0]?.k:watch[0])||indexList[0], quotes={},flows={},data={}, loading=false, toastTimer,activeRequest=false,refreshCount=0;
 const events=read('events',[]), notices=new Set(events.map(e=>e.id).filter(Boolean));
-const snapKey='open:'+specText([],plan);
+let snapKey='open:'+specText([],preview?[]:plan);
 const esc=safe;
 const today=()=>nowCN().slice(0,8);
 const pageWindow=()=>!document.hidden;
 const tag=(x,c='')=>'<span class="tag '+c+'">'+esc(x)+'</span>';
 const metric=(label,v,c='')=>'<div><small>'+esc(label)+'</small><b class="'+c+'">'+esc(v)+'</b></div>';
-const name=k=>quotes[k]?.name||scanner.rows.get(k)?.n||positionNames[k]||planNames[k]||priorSession.stocks.find(r=>r.k===k)?.n||k.slice(2);
+const name=k=>quotes[k]?.name||scanner.rows.get(k)?.n||positionNames[k]||planNames[k]||browse.entry(k)?.name||priorSession.stocks.find(r=>r.k===k)?.n||k.slice(2);
 const getText=async(url,charset='utf-8',timeout=6500)=>{
  const a=new AbortController(),timer=setTimeout(()=>a.abort(),timeout);
  try{const r=await fetch(url,{cache:'no-store',signal:a.signal,credentials:'omit',referrerPolicy:'no-referrer'});
@@ -99,7 +108,10 @@ function emit(title,info){
   try{new Notification(title,{body:info,icon:'./mark.svg'})}catch{}
  }
 }
-const scanner=new Scanner(plan,getText,nowCN,s=>{
+let scanner=makeScanner();
+function makeScanner(){
+ return new Scanner(preview?[]:plan,getText,nowCN,s=>{
+ if(s!==scanner)return;
  save(snapKey,s.data());const pending=[];
  for(const item of ordered([...s.rows.values()]).filter(v=>v.volume)){
   const e={id:auctionDay+item.k+'auction',k:item.k,time:item.tm,name:item.n,title:item.group+' · '+item.state,info:'开幅 '+pc(item.gap)+' · '+nfmt(item.money/1e4)+' 万元 · 占五日中位量 '+item.ratio.toFixed(2)+'% · '+TidePaths.message(item.k)};
@@ -108,17 +120,180 @@ const scanner=new Scanner(plan,getText,nowCN,s=>{
  if(pending.length)emit('竞价命中 '+pending.length+' 只',pending.slice(0,6).join('、')+' · 查看提醒记录');
  drawAuction();drawRows();
 },read(snapKey,{}));
+}
+function receivePlan(d=TideImports.current()){
+ if(!d||TideImports.phaseOf(d)==='invalid'||JSON.stringify(window.tidePlan)===JSON.stringify(d))return;
+ preview=window.planPreview=TideImports.phaseOf(d)==='preview';
+ window.tidePlan=d;window.planEntry=true;window.planSource='T1 计划';
+ plan=window.activePlan=d.items.map(r=>({...r,rules:d.rules,group:'计划内'}));
+ planNames=window.planNames=Object.fromEntries(d.items.map(r=>[r.k,r.n]));
+ hasPlan=true;planTitle='计划内 '+plan.length;
+ allPools=pools(preview?[]:plan);snapKey='open:'+specText([],preview?[]:plan);
+ if(!preview){save(nameStore,planNames);save('list',specText([],plan))}
+ scanner=makeScanner();
+ if(addressHasPlan)clearAddress();
+ planNote();
+ $('planstate').textContent=(preview?'T1 次日计划':dateOf(auctionDay)+' · T1 计划')+' · '+plan.length+' 只';
+ $('recover').textContent='查看计划';$('transfer').hidden=preview;
+ document.querySelector('[data-a=plan]').textContent=planTitle;
+ planButton.textContent=preview?'次日计划 '+plan.length:planTitle;
+ const replaceSelected=group==='plan'&&!plan.some(x=>x.k===selected);
+ if(replaceSelected)selected=plan[0].k;
+ if(!browse.active()&&openView==='plan'&&tab==='auction'&&afilter==='plan'&&indexList.includes(selected)){
+  group='plan';selected=plan[0].k;
+  $$('[data-set]').forEach(x=>x.classList.toggle('active',x.dataset.set===group))
+ }
+ TideImports.status();drawRows();detail();drawAuction();if(replaceSelected)browse.center();
+ if(pageWindow()){refresh(true);scanner.scan()}
+ toast('已收到 T1 计划 · '+plan.length+' 只',plan.slice(0,4).map(x=>x.n).join('、')+(plan.length>4?' 等':''))
+}
+// Keep the order and filter the user actually opened. Changing quotes must not
+// reorder the list while someone is stepping through it. No private list is persisted.
+const browse=(()=>{
+ let source=null;
+ const hosts={auction:'atable',ladder:'ladderBody',feed:'events'};
+ const buttonFor=k=>document.querySelector('#'+hosts[source.tab]+' button[data-symbol="'+k+'"]');
+ const label=(root,selector)=>root.querySelector(selector)?.textContent.trim()||'';
+ function describe(scope){
+  if(scope==='paths'){
+   const picked=label($('pathFilters'),'[aria-pressed=true]').replace(/\s*\d+$/,'');
+   return [picked==='全部'?'':picked,$('pathFind').value.trim()].filter(Boolean).join(' · ')
+  }
+  if(scope==='ladder')return $('atable').querySelector('[data-focus="1"][aria-pressed=true]')?'只看金框':'';
+  if(scope==='tiers')return label($('ladderBody'),'[data-level][aria-pressed=true]').replace(/\s*\d+$/,'').replace(/^全部$/,'');
+  return ''
+ }
+ function capture(b){
+  if(!hosts[tab])return false;
+  const host=$(hosts[tab]);
+  if(!host?.contains(b))return false;
+  const scope=tab==='auction'?afilter:tab==='ladder'?'tiers':'feed';
+  const title=tab==='auction'?document.querySelector('[data-a="'+afilter+'"]').textContent.trim().replace(/\s+\d+$/,''):tab==='ladder'?'连板梯队':'提醒记录';
+  const rows=new Map();
+  for(const btn of host.querySelectorAll('button[data-symbol]')){
+   const k=btn.dataset.symbol;
+   if(!stockKey(k)||rows.has(k)&&btn!==b)continue;
+   const card=btn.closest('article,.auctionrow');
+   const hint=scope==='paths'&&card?label(card,'.path-badge'):btn.dataset.tier||'';
+   rows.set(k,{name:btn.textContent.replace(/\s*↗\s*$/,'').trim(),date:btn.dataset.date,hint,gold:!!card?.classList.contains('ld-gold')})
+  }
+  if(!rows.has(b.dataset.symbol))return false;
+  source={tab,scope,title,filter:describe(scope),rows,scroll:scrollY,offset:b.getBoundingClientRect().top,first:b.dataset.symbol};
+  group=scope==='plan'?'plan':scope==='hold'?'watch':'source';
+  $$('[data-set]').forEach(x=>x.classList.toggle('active',x.dataset.set===group));
+  return true
+ }
+ function clear(){
+  source=null;
+  if(group==='source')group='watch';
+  $$('[data-set]').forEach(x=>x.classList.toggle('active',x.dataset.set===group));
+  paint([])
+ }
+ function keys(){
+  if(!source)return [];
+  // Changes in the actual account or T1 plan take precedence over this view.
+  if(source.scope==='plan')return plan.map(v=>v.k);
+  if(source.scope==='hold'){
+   const present=new Set(watch);
+   return uniq([...source.rows.keys()].filter(k=>present.has(k)).concat(watch))
+  }
+  return [...source.rows.keys()]
+ }
+ function paint(items){
+  const active=!!source;
+  $('sourceBar').hidden=$('backList').hidden=!active;
+  $('stockList').classList.toggle('from-source',active);
+  if(!active)return;
+  const i=items.indexOf(selected);
+  $('sourceName').textContent=source.title;
+  const date=source.rows.get(selected)?.date;
+  const sub=[date?dateOf(date):'',source.filter].filter(Boolean).join(' · ');
+  $('sourceFilter').textContent=sub;$('sourceFilter').hidden=!sub;
+  $('sourceLabel').title=[source.title,sub].filter(Boolean).join(' · ');
+  $('sourceCount').textContent=(i+1)+' / '+items.length;
+  $('sourcePrev').disabled=i<=0;$('sourceNext').disabled=i<0||i>=items.length-1;
+  $('backList').title='返回'+source.title+'并定位到当前标的'
+ }
+ function center(){
+  if(!source||tab!=='market')return;
+  const box=$('rows'),row=box.querySelector('.item.active');
+  if(!row)return;
+  const outer=box.getBoundingClientRect(),inner=row.getBoundingClientRect();
+  if(box.scrollWidth>box.clientWidth)box.scrollLeft+=inner.left-outer.left+(inner.width-box.clientWidth)/2;
+  if(box.scrollHeight>box.clientHeight)box.scrollTop+=inner.top-outer.top+(inner.height-box.clientHeight)/2
+ }
+ function open(k,date,button){
+  if(!stockKey(k)&&!indexList.includes(k))return;
+  const incoming=button&&capture(button);
+  if(indexList.includes(k))clear();
+  const from=source?.rows.get(k);
+  const session=date||from?.date;
+  TideDay.open(k,session&&session<today()?session:'');
+  selected=k;showPage('market');drawRows();indices();
+  if(incoming||!quotes[k])refresh(true);
+  if(quotes[k])loadLine(k);
+  if(source){
+   center();
+   const top=$('market').getBoundingClientRect().top;
+   if(incoming||top<0||top>innerHeight*.22)$('market').scrollIntoView({block:'start'});
+   requestAnimationFrame(center)
+  }else if(innerWidth<=760||$('detail').getBoundingClientRect().top<0)$('detail').scrollIntoView({block:'start'})
+ }
+ function step(by){
+  const items=keys(),i=items.indexOf(selected);
+  if(i>=0&&items[i+by])open(items[i+by])
+ }
+ function back(){
+  if(!source)return;
+  const ctx=source,k=selected;
+  if(ctx.tab==='auction'){
+   afilter=ctx.scope;
+   $$('[data-a]').forEach(x=>x.classList.toggle('active',x.dataset.a===afilter))
+  }
+  showPage(ctx.tab);
+  requestAnimationFrame(()=>{
+   if(ctx!==source||tab!==ctx.tab)return;
+   const exact=buttonFor(k);
+   const item=exact||buttonFor(ctx.first);
+   if(!item){window.scrollTo(0,ctx.scroll);return}
+   const offset=Math.min(Math.max(20,ctx.offset),innerHeight-item.offsetHeight-24);
+   window.scrollBy(0,item.getBoundingClientRect().top-offset);
+   item.focus({preventScroll:true});
+   item.classList.add('source-resumed');
+   if(!exact)toast('来源列表已更新','当前标的已不在原筛选结果中')
+  })
+ }
+ $('sourcePrev').onclick=()=>step(-1);
+ $('sourceNext').onclick=()=>step(1);
+ $('backList').onclick=back;
+ window.addEventListener('resize',()=>requestAnimationFrame(center));
+ return {open,keys,paint,clear,back,center,entry:k=>source?.rows.get(k),from:p=>source?.tab===p,active:()=>!!source}
+})();
 function list(){
+ if(browse.active())return browse.keys();
  if(group==='watch')return watch;
  if(group==='plan')return plan.map(r=>r.k);
  return uniq(ordered([...scanner.rows.values()]).filter(v=>v.group!=='计划内'&&v.volume).map(v=>v.k).concat(allPools.first.map(v=>v.k)));
 }
-function switchGroup(n){group=n;if(list().length&&!list().includes(selected)){selected=list()[0];detail()}$$('[data-set]').forEach(b=>b.classList.toggle('active',b.dataset.set===group));drawRows();$('rows').scrollLeft=0;refresh()}
+function switchGroup(n){
+ browse.clear();group=n;
+ const items=list();
+ if(items.length&&!items.includes(selected)){selected=items[0];detail()}
+ $$('[data-set]').forEach(b=>b.classList.toggle('active',b.dataset.set===group));
+ drawRows();$('rows').scrollLeft=0;$('rows').scrollTop=0;refresh(true)
+}
 function drawRows(){
- $('rows').innerHTML=list().map(k=>{
-  const q=quotes[k],c=cls(q?.pct);
-  return '<button class="item '+(k===selected?'active':'')+'" data-symbol="'+k+'"><span class="name">'+esc(name(k))+'<small>'+k.toUpperCase()+'</small></span><span class="'+c+'">'+fmt(k,q?.px)+'</span><span class="chg '+c+'">'+pc(q?.pct)+'</span></button>'
+ const items=list(),box=$('rows'),left=box.scrollLeft,top=box.scrollTop;
+ const focused=box.contains(document.activeElement)?document.activeElement.dataset.symbol:null;
+ browse.paint(items);
+ box.innerHTML=items.map(k=>{
+  const q=quotes[k],c=cls(q?.pct),r=browse.entry(k),active=k===selected;
+  const title=q?.name||positionNames[k]||planNames[k]||r?.name||name(k);
+  const info=k.toUpperCase()+(r?.hint?' · '+r.hint:'');
+  return '<button class="item '+(active?'active ':'')+(r?.gold?'source-gold':'')+'" aria-current="'+active+'" data-symbol="'+k+'"><span class="name">'+esc(title)+'<small>'+esc(info)+'</small></span><span class="'+c+'">'+fmt(k,q?.px)+'</span><span class="chg '+c+'">'+pc(q?.pct)+'</span></button>'
  }).join('')||(group==='watch'?'<div id="noPositions">'+esc(TideHoldings.empty())+'</div>':emptyPlan());
+ if(browse.active()){box.scrollTop=top;box.scrollLeft=left}
+ if(focused)box.querySelector('[data-symbol="'+focused+'"]')?.focus({preventScroll:true})
 }
 function pathFor(pts,w,h){
  if(!pts.length)return '';
@@ -177,28 +352,33 @@ async function loadLine(k,force=false){
   row.busy=false;row.at=Date.now();
   if(quotes[k]?.time.slice(0,8)!==date){loadLine(k,true);return}
   if(indexList.includes(k))indices();
-  if(k===selected)chart()
+  if(k===selected){chart();TideDay.update()}
  }
 }
-$('retryChart').onclick=()=>{if(quotes[selected])loadLine(selected,true);else refresh(true)};
+$('retryChart').onclick=()=>{if(TideDay.retry())return;if(quotes[selected])loadLine(selected,true);else refresh(true)};
 function chart(){
- const q=quotes[selected],pts=data[selected]?.date===q?.time.slice(0,8)?data[selected]?.points:null;
+ const old=TideDay.minute(),q=old?old.q:quotes[selected],pts=old?old.points:data[selected]?.date===q?.time.slice(0,8)?data[selected]?.points:null;
+ $('lineTitle').textContent=old?'历史分时':'分时走势';$('toLive').hidden=!old;
+ $('flow').hidden=!!old;$('book').hidden=!!old||!stockKey(selected);
+ $('stats').hidden=!!old;
+ $('liveCaption').hidden=!old;
  const el=$('chart'),mobile=window.innerWidth<740,W=mobile?375:720,H=mobile?225:274,L=mobile?47:54,R=W-10,B=H-67,base=H-23;
  el.setAttribute('viewBox','0 0 '+W+' '+H);$('tooltip').hidden=true;
- const state=data[selected],last=pts?.at(-1);
+ const state=old||data[selected],last=pts?.at(-1);
  $('retryChart').disabled=!!state?.busy;
  $('lineTime').textContent=last?dateOf(q.time)+' '+last.t.slice(0,2)+':'+last.t.slice(2)+
   (state.failed||state.cached?' · 最近保存的分时':q.time.slice(0,8)!==today()?' · 上次交易分时':state.busy?' · 更新中':' · 分时数据'):'';
+ if(old)$('lineTime').textContent=shortDate(old.date)+' · '+(old.source||'所选交易日')+(last?' · 至 '+old.last:'');
  if(!q||!last){
   el.innerHTML='';el.onpointermove=el.onpointerdown=null;
-  $('empty').hidden=false;$('empty').textContent=!q?'等待报价':state?.busy?'正在读取分时…':
+  $('empty').hidden=false;$('empty').textContent=old?(old.busy?'正在读取历史分时…':'当日分时不可用，可重试或切换日期。'):!q?'等待报价':state?.busy?'正在读取分时…':
    q.time.slice(8,12)<'0930'?'当日分时从 09:30 开始':'未获取到同日分时，请点「刷新分时」';return
  }
  $('empty').hidden=true;
  const max=Math.max(.002*q.prev,...pts.map(v=>Math.max(Math.abs(v.p-q.prev),v.a?Math.abs(v.a-q.prev):0)));
  const maxV=Math.max(1,...pts.map(z=>z.v));
  const x=i=>L+i*(R-L)/240,y=p=>12+(B-12)*(q.prev+max-p)/(max*2);
- const line=f=>pts.filter(v=>v[f]>0).map((z,j)=>(j?'L':'M')+x(z.ix).toFixed(1)+' '+y(z[f]).toFixed(1)).join(' ');
+ const line=f=>pts.filter(v=>v[f]>0).map((z,j,arr)=>(j&&z.ix-arr[j-1].ix<=1?'L':'M')+x(z.ix).toFixed(1)+' '+y(z[f]).toFixed(1)).join(' ');
  let plot='<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#0a938e" stop-opacity=".18"/><stop offset="1" stop-color="#0a938e" stop-opacity=".015"/></linearGradient></defs>';
  const text=(x,y,s,align='start')=>'<text x="'+x+'" y="'+y+'" font-size="'+(mobile?10:11)+'" text-anchor="'+align+'" fill="#718893">'+esc(s)+'</text>';
  for(let i=-2;i<=2;i++){
@@ -222,6 +402,7 @@ function chart(){
  el.onpointerleave=()=>{$('tooltip').hidden=true;if($('cursor'))$('cursor').setAttribute('d','')}
 }
 function detail(){
+ TideDay.sync(selected);
  const k=selected,q=quotes[k], stock=stockKey(k),ratio=flows[k]?.ratio;
  $('label').innerHTML=esc(name(k))+'<small>'+k.toUpperCase()+'</small>';
  $('price').className=cls(q?.pct);$('price').innerHTML=fmt(k,q?.px)+' <span>'+pc(q?.pct)+'</span>';
@@ -286,6 +467,14 @@ function drawAuction(){
  const custom=plan[0]?.rules;
  $('bookRules').hidden=afilter==='hold'||!!custom&&afilter==='plan';
  if(afilter==="hold"){heldView();return}
+ if(preview&&afilter==='plan'){
+  const d=window.tidePlan;
+  $('auctiondate').textContent=d.target?shortDate(d.target):'下一交易日';
+  $('aucmsg').textContent='已接收 '+shortDate(d.base)+' 收盘后的 '+plan.length+' 只标的。竞价日更新后自动核对。';
+  $('ascope').textContent='点名称查看日 K 和分时。此处只展示计划，暂不使用上次竞价数据。';
+  $('atable').innerHTML=plan.map(r=>'<div class="auctionrow"><div><button class="minor" data-symbol="'+r.k+'">'+esc(r.n)+'</button><small>'+r.k.slice(2)+' · '+esc(r.source||'T1')+'</small></div>'+metric('高开区间',r.low+'% – '+r.high+'%')+metric('收盘价',fmt(r.k,r.price))+metric('五日中位量',nfmt(r.med)+' 手')+tag('待竞价')+'</div>').join('');
+  $('explain').textContent='撮合成交额至少 '+d.rules.money+' 万元，占昨量至少 '+d.rules.volume+'%，高开达到 '+d.rules.strong+'% 时至少 '+d.rules.strongVol+'%，占五日中位量至少 '+d.rules.normal+'%。五档买量至少 '+d.rules.buy+'%，前两档至少 '+d.rules.near+'%，单档至多 '+d.rules.single+'%。';return
+ }
  const results=ordered([...scanner.rows.values()]).sort(TidePaths.priority),all=scanner.p.broad.length+scanner.p.selected.length;
  const add=results.filter(v=>v.group==='扩展主板');
  const arr=afilter==='match'?results.filter(v=>v.volume):afilter==='plan'?plan.map(v=>scanner.rows.get(v.k)||v):afilter==='broad'?add:allPools.first.map(v=>scanner.rows.get(v.k)||v);
@@ -301,16 +490,16 @@ function drawAuction(){
   $('explain').textContent='按 T1 的开幅与支撑、突破价核对，涨停开盘不计入。撮合至少 '+r.money+' 万元，占昨量至少 '+r.volume+'%，高开达到 '+r.strong+'% 时至少 '+r.strongVol+'%，占五日中位量至少 '+r.normal+'%。五档买量至少 '+r.buy+'%，前两档至少 '+r.near+'%，单档至多 '+r.single+'%。盘口不全时待核。风险筛选取自发送时的 T1 名单。';
   return
  }
- $('explain').textContent='计划内 '+plan.length+' 只按各自开幅区间，计划外 '+allPools.first.length+' 只首板及 '+allPools.broad.length+' 只扩展主板按高开 3%–6%。撮合金额估算至少 500 万元，竞价量达到前五个交易日成交量中位数的 1.5%。扩展主板仅展示开幅和金额过线的标的。';
+ $('explain').textContent='计划内 '+(preview?0:plan.length)+' 只按各自开幅区间，计划外 '+allPools.first.length+' 只首板及 '+allPools.broad.length+' 只扩展主板按高开 3%–6%。撮合金额估算至少 500 万元，竞价量达到前五个交易日成交量中位数的 1.5%。扩展主板仅展示开幅和金额过线的标的。';
 }
 function drawEvents(){
  $('count').textContent=events.length;
- $('events').innerHTML=events.map(a=>'<div class="event"><time>'+esc(dateOf(a.time))+'<br>'+esc(clockOf(a.time))+'</time><div><b>'+esc(a.name)+' · '+esc(a.title)+'</b><div class="desc">'+esc(a.info)+'</div></div></div>').join('')||'<p class="hint">暂无提醒。盘中保持页面打开，触发后会在这里记录。</p>';
+ $('events').innerHTML=events.map(a=>'<div class="event"><time>'+esc(dateOf(a.time))+'<br>'+esc(clockOf(a.time))+'</time><div><b>'+(stockKey(a.k)?'<button class="minor" data-symbol="'+a.k+'" data-date="'+esc(a.time.slice(0,8))+'">'+esc(a.name)+'</button>':esc(a.name))+' · '+esc(a.title)+'</b><div class="desc">'+esc(a.info)+'</div></div></div>').join('')||'<p class="hint">暂无提醒。盘中保持页面打开，触发后会在这里记录。</p>';
 }
 function showPage(p){
  tab=p;$$('nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===tab));
  $$('.page').forEach(x=>x.hidden=x.id!==p);
- if(p==='ladder'){TideLadder.paint();if(TideLadder.keys().length)refresh(true)}if(p==='auction')drawAuction();if(p==='market'){detail();chart()}
+ if(p==='ladder'){TideLadder.paint();if(TideLadder.keys().length)refresh(true)}if(p==='auction')drawAuction();if(p==='market'){detail();chart();browse.center()}
 }
 function stat(ok,failed){
  const x=nowCN(),live=trading(x);
@@ -327,7 +516,7 @@ async function refresh(force=false){
  if(loading){if(force)refreshAfterLoad=true;return}
  loading=true;$('refresh').disabled=true;
  try{
-  const ks=uniq([...indexList,...TideLadder.keys(),...watch,...plan.map(r=>r.k),selected,...(group==='extra'?list():[])]);
+  const ks=uniq([selected,...indexList,...watch,...(browse.active()||group==='extra'?list():[]),...TideLadder.keys(),...plan.map(r=>r.k)]);
   const result={};
   for(const chunk of pieces(ks,95)){
    try{Object.assign(result,decodeQuotes(await getText(qurl(chunk),'gbk'),chunk))}catch{}
@@ -361,8 +550,8 @@ function applyPositions(value){
  const before=watch;
  watch=value.codes.slice();positionNames=value.names;
  for(const k of before)if(!watch.includes(k))delete flows[k];
- if(group==='watch'&&!watch.includes(selected))selected=watch[0]||indexList[0];
- updateHeld();drawRows();detail();
+ if(group==='watch'&&(before.includes(selected)||indexList.includes(selected))&&!watch.includes(selected))selected=watch[0]||indexList[0];
+ updateHeld();drawRows();detail();if(group==='watch')browse.center();
  if(tab==='auction'&&afilter==='hold')drawAuction();
  if(pageWindow())refresh(true)
 }
@@ -377,6 +566,7 @@ function readOtherTab(){
 }
 window.addEventListener('storage',e=>{
  if(e.key!=='tide:t1-plan')return;
+ if(e.newValue){receivePlan();return}
  otherTabChanged=true;readOtherTab()
 });
 document.addEventListener('visibilitychange',readOtherTab);
@@ -409,7 +599,7 @@ function importPlan(bind=false){
   if(location.hash===url.hash)location.reload();else location.hash=url.hash;
  }
 }
-$('transfer').hidden=!hasPlan;
+$('transfer').hidden=!hasPlan||preview;
 $('transfer').onclick=transfer;
 $('hideLink').onclick=clearAddress;
 restorePrivateAddress();
@@ -439,17 +629,18 @@ function settings(){
  };
 }
 document.addEventListener('click',evt=>{
- const b=evt.target.closest('button');if(!b)return;
+ let b=evt.target.closest('button');
+ if(!b&&window.getSelection()?.isCollapsed!==false){
+  b=evt.target.closest('.path-card,.ld-stock,.ld-auction,.holditem,.auctionrow,.event')?.querySelector('button[data-symbol]')
+ }
+ if(!b)return;
  const v=b.dataset;
  if(v.import)importPlan();
+ if(v.page&&tab==='market'&&browse.from(v.page)){browse.back();return}
  if(v.page){if(v.page==='auction'&&nowCN().slice(8)>='092000'&&nowCN().slice(8)<'092500'){afilter='paths';$$('[data-a]').forEach(x=>x.classList.toggle('active',x.dataset.a===afilter))}showPage(v.page)}
  if(v.set)switchGroup(v.set);
  if(v.a){afilter=v.a;$$('[data-a]').forEach(x=>x.classList.toggle('active',x.dataset.a===afilter));drawAuction()}
- if(v.symbol){
-  selected=v.symbol;showPage('market');drawRows();indices();
-  if(!quotes[selected])refresh(true);else loadLine(selected);
-  if(innerWidth<760)$('detail').scrollIntoView({block:'start'})
- }
+ if(v.symbol)browse.open(v.symbol,v.date,b);
 });
 TideHoldings.init(window.hasPositionKey);
 $('refresh').onclick=()=>{TideLadder.reload();TideLive.request();checkPageVersion();if(window.checkPersonalUpdate)window.checkPersonalUpdate(true);else if(window.planSyncFailed){location.reload();return}refresh(true);scanner.scan()};
@@ -457,12 +648,22 @@ $('notify').onclick=settings;
 $('help').onclick=()=>panel('行情与规则','<div class="detailtext"><p>实时同步使用 EMQX 公共中继，配对设备在本地加密和解密。中继可见连接时间和消息大小，无法读取名单和提醒。断开后重连补齐，消息可能延迟。保持主机开机。</p><p>行情来自腾讯公开快照和分时数据。价格与成交量按交易所报价时间展示。盘中约每 15 秒检查，行情过期会暂停相关信号。五档委托可撤销。</p><p><b>冲高回落</b>　近 5 分钟高点较昨收涨 2% 后回落至少 1%，价格低于一分钟前，两次买量占比均不超过 40%。ETF 对应 1% 和 0.5%。</p><p><b>模拟加仓</b>　突破 5 分钟高点并高于日内均价，两次买量占比至少 60%。两种观察均需量速至少 1.5 倍，同向冷却 15 分钟。</p><p>竞价池只对应 '+shortDate(auctionDay)+'。收盘后不再把连续竞价量记作开盘量。页面不会执行委托。</p></div>');
 $('clear').onclick=()=>{if(confirm('清空此浏览器的提醒记录？')){events.splice(0);save('events',events);save('feedCutoff',nowCN());drawEvents()}};
 window.addEventListener('resize',chart);
-document.addEventListener('visibilitychange',()=>{if(pageWindow()){refresh();scanner.scan()}});
+let resumedAt=0;
+function resumeMarket(){
+ if(!pageWindow()||Date.now()-resumedAt<1500)return;
+ resumedAt=Date.now();receivePlan();refresh(true);scanner.scan();TideLadder.reload()
+}
+document.addEventListener('visibilitychange',resumeMarket);
+window.addEventListener('online',resumeMarket);
+window.addEventListener('pageshow',e=>{if(e.persisted)resumeMarket()});
+window.addEventListener('focus',()=>{
+ if(pageWindow()&&Date.now()-resumedAt>10000){resumeMarket();TideLive.request();checkPageVersion()}
+});
 $('brand').onclick=e=>{e.preventDefault();showPage('market')};
 $$('[data-a]').forEach(b=>b.classList.toggle('active',b.dataset.a===afilter));
 $$('[data-set]').forEach(b=>b.classList.toggle('active',b.dataset.set===group));
 TidePaths.init();TideLadder.start();TideImports.status();updateHeld();stat();indices();drawRows();detail();drawEvents();drawAuction();
-if(viewPlan||(!onMarket&&window.planEntry&&!hasPlan&&!expired&&!window.hasPositionKey))showPage('auction');
+if(viewPlan||openView==='plan'||(!onMarket&&window.planEntry&&!hasPlan&&!expired&&!window.hasPositionKey))showPage('auction');
 if(openView==='paths'){document.querySelector('[data-a=paths]').click();showPage('auction')}
 if(openView==='feed')showPage('feed');
 if(openView==='ladder')showPage('ladder');

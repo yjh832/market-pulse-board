@@ -44,9 +44,15 @@ const TideLive=(()=>{
   const value=field?.value;
   if(!Number.isSafeInteger(field?.rev)||field.rev<=0)return;
   const local=get(pending(kind)),old=get(rev(kind),0);
+  if(field.rev<old)return;
+  const offlinePlan=TideImports.current();
+  if(offlinePlan&&get('local-only')===offlinePlan.at&&!local&&field.stamp<=offlinePlan.at)return;
+  if(!local&&value?.base&&offlinePlan?.base>value.base)return;
+  if(local&&local.id!==field.request&&local.value&&field.rev<=local.baseRev)return;
   if(local?.id===field.request){
    remove(pending(kind));set(rev(kind),field.rev);set('received:'+kind,true);
-   note='主机已确认计划';return
+   if(value)set('plan-confirmed',value.at);
+   note='主机已确认计划';TideImports.status();return
   }
   if(field.rev<=old)return;
   if(local&&writer&&local.created>=field.stamp-5000&&local.baseRev===0&&old===0){
@@ -59,10 +65,12 @@ const TideLive=(()=>{
    }
    set('backup:'+kind,local);remove(pending(kind))
   }
-  if(value&&(!TideImports.valid(value)||value.base!==floorDay||nowCN().slice(0,8)>auctionDay||value.target&&value.target!==auctionDay))return;
+  if(value&&TideImports.phaseOf(value)==='invalid')return;
   if(value)set('t1-plan',value);
   else{remove('t1-plan');set('list',specText([],[]))}
-  set(rev(kind),field.rev);set('received:'+kind,true);reopen=true
+  set(rev(kind),field.rev);set('received:'+kind,true);
+  if(value)receivePlan(value);
+  else reopen=true
  }
  function resolve(){
   for(const kind of ['plan']){
@@ -108,7 +116,7 @@ const TideLive=(()=>{
   if(!writer||!online())return;
   for(const kind of ['plan']){
    const d=get(pending(kind));if(!d||get('compare:'+kind))continue;
-   if(Date.now()-d.created>12*3600e3||kind==='plan'&&d.value&&d.value.base!==floorDay){
+   if(Date.now()-d.created>72*3600e3||kind==='plan'&&d.value&&TideImports.phaseOf(d.value)==='invalid'){
     note='待发送的名单已过期或交易日未更新，请核对';continue
    }
    send(d,true).catch(()=>{note='发送待重试';state()})
@@ -154,8 +162,9 @@ const TideLive=(()=>{
   addEvents(m.events);
   if(m.ladder)TideLadder.receive(m.ladder);
   if(m.opening)TidePaths.receive(m.opening);
+  if(m.fields.plan?.value)apply('plan',m.fields.plan);
   if(!bad()){
-   if(m.fields.plan)apply('plan',m.fields.plan);
+   if(m.fields.plan&&!m.fields.plan.value)apply('plan',m.fields.plan);
    if(first||Date.now()-lastSend>10000)flush();
    if(reopen&&!hasPending())return reload()
   }
@@ -193,6 +202,10 @@ const TideLive=(()=>{
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){reload();request()}});
   window.addEventListener('pageshow',e=>{if(e.persisted)request()});
   window.addEventListener('online',request);
+  window.addEventListener('storage',e=>{
+   if(e.key==='tide:outbox:plan'&&e.newValue&&online()&&writer)setTimeout(()=>{if(hasPending())flush()},19000);
+   if(['tide:outbox:plan','tide:local-only'].includes(e.key)){TideImports.status();state()}
+  });
   setInterval(()=>{
    if(document.hidden)return;
    if(!online()){request();if(client.connected&&last&&Date.now()-last>90000){last=0;client.reconnect()}}
@@ -202,7 +215,7 @@ const TideLive=(()=>{
   state()
  }
  async function start(key,writeKey){
-  if(!key){$('syncDetail').textContent='本机模式 · 绑定后可实时接收主机名单和提醒';return}
+  if(!key){$('syncDetail').textContent='公开行情自动更新 · 用私人链接绑定一次，即可接收主机计划、持仓和提醒';return}
   $('syncDetail').textContent='正在连接实时同步…';
   try{await prepare(key,writeKey)}catch{
    $('syncDetail').textContent='实时连接暂不可用，仍可查看行情和已发布的名单。';

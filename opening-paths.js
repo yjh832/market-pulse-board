@@ -27,7 +27,7 @@ const TidePaths=(()=>{
      !p.rows.every(validate)||new Set(p.rows.map(r=>r[0])).size!==p.rows.length)return;
   if(p.day!==pack?.day){filter=-1;search='';if(id('pathFind'))id('pathFind').value=''}
   pack=p;index=new Map(p.rows.map(r=>[r[0],r]));
-  if(!init){save(cache,p);update()}
+  if(!init){save(cache,p);update();TideDay.update()}
  }
  function asOf(row){
   if(!row||row[2]===5||row[7])return row;
@@ -84,7 +84,7 @@ const TidePaths=(()=>{
    const test=result?.tm?.startsWith(pack.day)&&final?(result.volume?(result.goodBook?'量价和盘口通过':'仅量价通过'):'原筛选未通过'):rule||'原筛选单独核对';
    const stamp=z?time(z[0])+' → '+(final?'开盘':time(z[1])):'无有效序列';
    const vol=z?'匹配 '+nfmt(z[2])+' → '+nfmt(z[3])+' 股'+(final?' · 开盘成交 '+nfmt(z[5])+' 股':''):'匹配量待核';
-   const symbolButton=old?'<b>'+safe(n)+'</b>':'<button class="minor" data-symbol="'+k+'">'+safe(n)+'</button>';
+   const symbolButton='<button class="minor" title="查看行情、日 K 和逐日复盘" data-date="'+pack.day+'" data-symbol="'+k+'">'+safe(n)+'</button>';
    return '<article class="path-card"><div>'+symbolButton+'<small>'+k.slice(2)+' · '+safe(test)+'</small></div><div>'+label(r)+' <span>'+hints[c]+'</span><small>'+safe(why)+'</small></div><div><b>'+(z?pc(x)+' → '+pc(y):'—')+'</b><small>'+stamp+'</small></div><div><span>'+vol+'</span><small>'+({Q:'腾讯',S:'新浪',E:'东方财富'})[src]+' · '+safe(check)+(z?' · '+z[4]+' 条快照':'')+'</small></div></article>'
   }).join('')||'<p class="hint">'+(pack?'当前筛选暂无对应标的。':'尚未收到有效快照。可先展开下方规则。')+'</p>';
   id('explain').textContent='以昨收为基准。只看 09:20 之后不可撤单时段的有效快照。09:25 以实际开盘价复核，缺少撮合结果、价量冲突、匹配量倒退或中间间隔超过 20 秒均待核。形态是观察标签，未验证盈利概率。'
@@ -106,5 +106,10 @@ const TidePaths=(()=>{
    lastPhase=stage
   },4000)
  }
- return {init,receive,inline,priority,tab,message}
+ function forReview(k,d){
+  const r=d===pack?.day?asOf(index.get(k)):null;
+  if(!r||!r[7])return null;
+  return {title:titles[r[2]],before:r[3],open:r[4],rule:r[10]||'',samples:r[6][4],start:r[6][2],end:r[6][3],filled:r[6][5]}
+ }
+ return {init,receive,inline,priority,tab,message,forReview}
 })();

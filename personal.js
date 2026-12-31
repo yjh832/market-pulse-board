@@ -42,7 +42,7 @@
   window.hasWriteKey=!!writeKey;
   window.hasPositionKey=!!key;
   TideImports.accept();
-  const s=document.createElement('script');s.src='./board.js?v=holdlive1';
+  const s=document.createElement('script');s.src='./board.js?v=planday2';
   s.onload=()=>{
    installUpdates(version);
    if(key)TideLive.start(key,writeKey);
@@ -153,7 +153,7 @@
    if(device)button.textContent='复制双向绑定链接';
    button.onclick=()=>{
     if(!confirm(device?'此私人链接允许其他设备修改计划并查看持仓。只粘贴到本人常用浏览器或主屏幕观潮，切勿转发。':'复制的私人链接可让另一浏览器持续查看今后的计划和持仓。只粘贴到自己的浏览器，请勿转发。'))return;
-    const dest=new URL(location.pathname,location.origin);dest.search=device?'?view=market&rev=holdlive1':'?view=plan&rev=holdlive1';dest.hash='pair='+pair+(device?'&device='+device:'');
+    const dest=new URL(location.pathname,location.origin);dest.search=device?'?view=market&rev=planday2':'?view=plan&rev=planday2';dest.hash='pair='+pair+(device?'&device='+device:'');
     const done=()=>message('已复制私人绑定链接。粘贴到常用浏览器的地址栏，显示「自动同步已开启」后收藏首页。');
     const manual=()=>{const box=document.getElementById('pairText');box.hidden=false;box.value=dest.href;box.focus();box.select();message('长按下方链接，复制到自己的常用浏览器。');setTimeout(()=>{box.value='';box.hidden=true},60000)};
     if(navigator.clipboard?.writeText)navigator.clipboard.writeText(dest.href).then(done,manual);else manual()
@@ -163,20 +163,31 @@
  }
 })();
 // An enrolled browser keeps a non-exportable reader key in its own IndexedDB.
+let releaseChecking=false;
 async function checkPageVersion(){
- if(document.hidden||document.querySelector('dialog[open]')||location.search.includes('from=t1'))return;
+ if(releaseChecking||document.hidden||document.querySelector('dialog[open]')||location.search.includes('from=t1'))return;
+ releaseChecking=true;
  try{
   const r=await fetch('./index.html?build='+Math.floor(Date.now()/60000),{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
   if(!r.ok)return;
-  const latest=(await r.text()).match(/<meta name="tide-release" content="([\w-]+)"/)?.[1];
+  const html=await r.text();
+  const latest=html.match(/<meta name="tide-release" content="([\w-]+)"/)?.[1];
   const current=document.querySelector('[name=tide-release]')?.content;
-  if(!latest||!current||latest===current||document.hidden||document.querySelector('dialog[open]'))return;
+  const session=html.match(/universe\.js\?v=(20\d{6})"/)?.[1];
+  if(!latest||!current||document.hidden||document.querySelector('dialog[open]'))return;
   const dest=new URL(location.href);
-  if(dest.searchParams.get('build')===latest)return;
-  dest.searchParams.set('build',latest);location.replace(dest.href)
- }catch{}
+  const newerDay=session&&session>auctionDay;
+  if(latest===current&&!newerDay)return;
+  if(dest.searchParams.get('build')===latest&&(!newerDay||dest.searchParams.get('session')===session))return;
+  dest.searchParams.set('build',latest);
+  if(newerDay)dest.searchParams.set('session',session);
+  dest.hash='';location.replace(dest.href)
+ }catch{}finally{releaseChecking=false}
 }
 function installUpdates(version){
+ // Also refresh a bookmarked public page on a different computer, without requiring a personal binding.
+ setTimeout(checkPageVersion,700);
+ window.addEventListener('online',checkPageVersion);
  document.addEventListener('visibilitychange',checkPageVersion);
  window.addEventListener('pageshow',e=>{if(e.persisted)checkPageVersion()});
  setInterval(checkPageVersion,90000);
@@ -206,7 +217,7 @@ function installUpdates(version){
    const rolled=version.startDate<=auctionDay&&nowCN().slice(0,8)>auctionDay;
    if((changed||rolled)&&!document.querySelector('dialog[open]')&&!document.hidden){
     const dest=new URL(location.pathname,location.origin);
-    dest.searchParams.set('view',tab==='auction'?'plan':tab==='feed'?'feed':group==='watch'?'watch':'market');
+    dest.searchParams.set('view',tab==='auction'?afilter==='paths'?'paths':afilter==='ladder'?'streak':'plan':tab==='ladder'?'ladder':tab==='feed'?'feed':group==='watch'?'watch':'market');
     dest.searchParams.set('update',String(tick));
     if(location.search!==dest.search){location.replace(dest.href);return}
    }

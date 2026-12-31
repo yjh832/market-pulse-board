@@ -1,0 +1,101 @@
+.k-heading,.k-label,.k-ranges,.k-readout,.k-legend,.k-info,.k-message{display:flex;align-items:center}
+.k-heading,.k-info{justify-content:space-between;gap:6px;flex-wrap:wrap}
+.k-label{gap:8px;font-size:11px;color:var(--sub)}
+.k-label strong{color:var(--txt);font-size:15px}
+.k-ranges{background:#f1f6f7;border:1px solid var(--hairline);border-radius:9px;padding:3px;gap:2px}
+.k-ranges button,.k-legend button{background:transparent;border:0;color:var(--sub)}
+.k-ranges button{padding:4px 14px;text-align:center;font-size:12px;border-radius:6px}
+.k-ranges [aria-pressed=true]{color:var(--ink);background:var(--rose);box-shadow:inset 0 0 0 1px #74362b18}
+.k-body{margin-top:8px;border-radius:12px;background:#fff;border:1px solid var(--edge);padding:10px 12px 8px;font-variant-numeric:tabular-nums}
+.k-readout,.k-legend,.k-info,.k-message{color:var(--sub);font-size:12px}
+.k-readout{gap:3px 13px;flex-wrap:wrap;min-height:19px;font-size:12px}
+.k-readout span,.k-readout strong{white-space:nowrap}
+.k-readout strong,.k-readout b:not([class]){color:var(--ink);font-weight:600}
+.k-legend{margin:6px 0;flex-wrap:wrap;gap:4px}
+.k-legend button{font-size:11px;padding:3px 5px;font-weight:500;color:var(--sub);border-radius:5px;min-height:22px}
+.k-legend button[aria-pressed=true]{color:var(--ma);background:#f1f6f7}
+.k-legend button[aria-pressed=false] span{display:none}
+.k-legend button:hover{background:var(--rose)}
+.k-canvas{height:clamp(232px,32vh,350px);width:100%;cursor:crosshair;touch-action:pan-y;user-select:none;outline-offset:2px}
+.k-canvas svg{display:block;overflow:visible}
+.k-canvas text{font-size:11px;fill:#56717d}
+.k-guide{fill:none;stroke:#e3ebef;stroke-width:1}
+.k-cross{stroke:#365660;stroke-dasharray:3 4;fill:none;opacity:.77}
+.k-mark rect{fill:#116d69}.k-mark text{fill:#fffafa;font-weight:650}
+.k-info{font-size:11px;margin-top:4px}
+.k-message{justify-content:center;gap:12px;min-height:164px;flex-wrap:wrap}
+@media(max-width:640px){
+ .k-ranges button{padding:5px 10px}
+ .k-readout{gap:4px 10px;font-size:11px}
+ .k-body{padding:8px 6px}
+ .k-legend{gap:3px}.k-legend button{padding:3px 4px}
+ .k-canvas text{font-size:10px}
+ .k-info{font-size:10.5px}
+}
+#dailyReview{padding:18px;margin-top:14px;min-width:0;--hairline:#dce7ea;--edge:#e0e9ec;--ink:#10394a;--txt:#153746;--rose:#d6eee9;--sub:#54717d}
+#dailyReview,#detail,#minuteStart,.shape-panel{scroll-margin-top:80px}
+#stockJump,.k-jump,.k-hint,.review-header{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#stockJump{padding:10px 0 2px}
+#stockJump button,.k-jump button,.k-message button,#toLive{min-height:34px;padding:4px 11px;border-radius:8px;background:#e6f3f1;color:#046b63;font-size:13px;font-weight:600}
+#stockJump #backList{margin-right:auto;background:#eaf0f5;color:#345366}
+.k-jump{margin:12px 0 7px}
+.k-jump .k-date{min-width:0;max-width:145px;min-height:34px;font-size:14px;color:#175766;background:white;border:1px solid #c5d9df;border-radius:7px;padding:2px}
+.k-jump button:disabled{opacity:.48;cursor:default}
+.k-jump button:last-child{margin-left:auto}
+.k-hint,.review-header{justify-content:space-between;font-size:12px;color:#4f6975;line-height:1.6}
+.k-hint button{font-size:12px;color:#076d65;font-weight:600;padding-block:7px}
+.shape-panel{margin-top:14px;font-size:13px;line-height:1.75;color:#244957;overflow-wrap:anywhere}
+.review-header{padding:8px 10px;background:#e6f4f0;border-radius:7px;color:#0c665d}
+.review-header strong{font-size:14px}
+.shape-panel>div:not(.review-header){display:grid;grid-template-columns:5em 1fr;gap:8px;border-bottom:1px solid #e4edef;padding:9px 3px}
+.shape-panel small{display:block;font-size:11.5px;margin-top:9px;color:#55727e}
+@media(max-width:760px){
+ #dailyReview{padding:11px;margin-top:10px}
+ .k-jump{gap:3px;flex-wrap:nowrap}
+ .k-jump .k-date{font-size:12px;flex:1;max-width:none}
+ .k-jump button{font-size:12px;padding:3px 5px}
+ .k-heading .k-label{font-size:10.5px;gap:4px}
+ .k-ranges button{padding:6px 7px}
+ .shape-panel{font-size:12.5px}
+ #stockJump button{font-size:12px;padding:3px 8px}
+ .k-info{flex-wrap:wrap}
+ .k-legend button{min-height:28px}
+}
+
+/* Preserve the originating list alongside the chart, including on narrow screens. */
+#market{scroll-margin-top:10px}
+#sourceBar,.source-steps{display:flex;align-items:center;gap:4px}
+#sourceBar{justify-content:space-between;padding:9px 10px 9px 14px;background:#e9f6f2;border-bottom:1px solid #d9ece6;color:#05695f}
+#sourceLabel{min-width:0}
+#sourceName,#sourceFilter{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sourceName{font-size:14px}#sourceFilter{font-size:11.5px;color:#49746e}
+.source-steps{flex-shrink:0;font-size:12px}
+.source-steps button{padding:4px 7px;min-height:34px;border-radius:7px;background:white;color:#076b60;box-shadow:0 1px 3px #1356450c}
+.source-steps button:hover{background:#d7eee8}
+.source-steps button:disabled{opacity:.5;cursor:default}
+#sourceCount{text-align:center;font-weight:600;min-width:42px;font-variant-numeric:tabular-nums}
+.from-source .item.active{background:#e3f6f1}
+.from-source .item small{display:block;font-size:11px;color:#54737c;letter-spacing:0;text-overflow:ellipsis;overflow:hidden}
+.from-source .item.source-gold{box-shadow:inset 0 0 0 2px #ce9519}
+.path-card,.ld-stock,.ld-auction,.holditem,.auctionrow,.event:has([data-symbol]){cursor:pointer}
+.path-card:hover,.auctionrow:hover,.holditem:hover,.ld-stock:not(.ld-gold):hover,.ld-auction:not(.ld-gold):hover{background:#f6fbfa}
+.path-card .minor:after{content:' ↗';color:#0a7b70;font-size:.82em}
+.source-resumed{outline:2px solid #138a7d;outline-offset:2px;background:#e3f6f1}
+@media(min-width:761px){
+ .listpane.from-source{position:sticky;top:10px}
+ .from-source #rows{max-height:clamp(170px,calc(100vh - 194px),640px);overscroll-behavior:contain}
+ .from-source .item{grid-template-columns:minmax(0,1.6fr) .8fr .9fr;padding-right:11px;gap:4px}
+ .from-source .item small{font-size:10.5px}
+}
+@media(max-width:760px){
+ #sourceBar{padding:6px 9px 6px 12px}
+ .from-source #rows{padding:7px;overscroll-behavior-inline:contain}
+ .from-source .item{width:147px;padding:7px 9px;gap:2px}
+ .from-source .item .name{line-height:1.4}
+ .from-source .item small{margin-top:0}
+}
+@media(min-width:761px) and (max-width:1000px),(max-width:355px){
+ .source-steps button{padding-inline:4px}
+ #sourceBar{padding-inline:7px}
+ #sourceName{font-size:13px}
+}

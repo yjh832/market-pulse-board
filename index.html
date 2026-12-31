@@ -4,24 +4,26 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c2b38"><meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="tide-release" content="holdlive1">
+<meta name="tide-release" content="planday2">
 <title>观潮 · 沪深行情</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./screen.css?v=holdlive1">
-<script defer src="./engine.js?v=holdlive1"></script>
+<link rel="stylesheet" href="./screen.css?v=planday2">
+<script defer src="./engine.js?v=planday2"></script>
 <script defer src="./universe.js?v=20261231"></script>
 <script defer src="./market.js?v=20261231"></script>
-<script defer src="./auction.js?v=holdlive1"></script>
-<script defer src="./imports.js?v=holdlive1"></script>
-<script defer src="./holdings.js?v=holdlive1"></script>
-<link rel="stylesheet" href="./opening-paths.css?v=holdlive1">
-<script defer src="./opening-paths.js?v=holdlive1"></script>
-<script defer src="./live.js?v=holdlive1"></script>
-<link rel="stylesheet" href="./ladder.css?v=holdlive1">
-<script defer src="./ladder-core.js?v=holdlive1"></script>
-<script defer src="./ladder.js?v=holdlive1"></script>
-<script defer src="./personal.js?v=holdlive1"></script>
+<script defer src="./auction.js?v=planday2"></script>
+<script defer src="./imports.js?v=planday2"></script>
+<script defer src="./holdings.js?v=planday2"></script>
+<link rel="stylesheet" href="./opening-paths.css?v=planday2">
+<script defer src="./opening-paths.js?v=planday2"></script>
+<script defer src="./live.js?v=planday2"></script>
+<link rel="stylesheet" href="./ladder.css?v=planday2">
+<script defer src="./ladder-core.js?v=planday2"></script>
+<script defer src="./ladder.js?v=planday2"></script>
+<link rel="stylesheet" href="./day-view.css?v=planday2">
+<script defer src="./day-view.js?v=planday2"></script>
+<script defer src="./personal.js?v=planday2"></script>
 </head>
 <body>
 <header><div class="bar wrap">
@@ -44,8 +46,12 @@
 <div id="indices" aria-label="市场指数"></div>
 <nav><button class="active" data-page="market">行情 · 分时</button><button data-page="auction">开盘竞价</button><button data-page="ladder">连板梯队</button><button data-page="feed">提醒记录 <em id="count">0</em></button></nav>
 <div id="market" class="page">
-<section class="card listpane">
+<section class="card listpane" id="stockList">
 <div class="switch"><button data-set="watch" class="active">持仓</button><button data-set="plan">今日计划</button><button data-set="extra">计划外</button></div>
+<div id="sourceBar" hidden>
+<div id="sourceLabel"><strong id="sourceName"></strong><small id="sourceFilter" hidden></small></div>
+<div class="source-steps"><button id="sourcePrev" type="button" title="上一只">‹ 上一只</button><span id="sourceCount" aria-live="polite"></span><button id="sourceNext" type="button" title="下一只">下一只 ›</button></div>
+</div>
 <div class="cols"><span>名称 / 代码</span><span>最新价</span><span>涨跌幅</span></div>
 <div id="rows"></div>
 
@@ -53,11 +59,13 @@
 <div class="right">
 <section class="card detail" id="detail">
 <div class="rowtitle"><div><div id="label"></div><div id="price"></div></div><small id="quoteTime">等待报价</small></div>
-<div id="stats"></div>
-<div class="chart-head"><b>分时走势</b><button type="button" class="minor" id="retryChart">刷新分时</button><div><i class="key"></i>价格 <i class="key av"></i>均价</div></div>
+<div id="stats"></div><small id="liveCaption" hidden>顶部为最近报价，下方分时与复盘按所选交易日展示。</small>
+<div id="stockJump" hidden><button type="button" id="backList" hidden>返回列表</button><button type="button" id="toMinute">分时</button><button type="button" id="toDaily">日 K</button><button type="button" id="toReview">逐日复盘</button></div>
+<div class="chart-head" id="minuteStart"><b id="lineTitle">分时走势</b><button type="button" id="toLive" hidden>回到最新</button><button type="button" class="minor" id="retryChart">刷新分时</button><div><i class="key"></i>价格 <i class="key av"></i>均价</div></div>
 <div id="lineTime" role="status"></div><div id="plot"><svg id="chart" viewBox="0 0 720 274" role="img" aria-label="日内分时价格及成交量"></svg><div id="empty">等待分时数据</div><div id="tooltip" hidden></div></div>
 <div id="flow"></div>
 </section>
+<section class="card" id="dailyReview" hidden></section>
 <section id="book" class="card"></section>
 </div>
 </div>
@@ -82,7 +90,7 @@
 <p class="note">“主机”标记的是后台监测记录。恢复连接后补齐当日及上一交易日最近的记录。此浏览器最多保留 120 条。</p>
 <div id="events"></div>
 </section>
-<footer><span>观潮 2.5 · 北京时间 · 腾讯公开行情，可能延迟</span><button id="help">数据与提醒规则 ↗</button></footer>
+<footer><span>观潮 2.7 · 北京时间 · 腾讯公开行情，可能延迟</span><button id="help">数据与提醒规则 ↗</button></footer>
 </main>
 <dialog id="panel"><form method="dialog" class="title"><h2 id="paneltitle"></h2><button class="close" aria-label="关闭">×</button></form><div id="content"></div></dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>
