@@ -208,7 +208,7 @@ const shapeModel=(()=>{
    const frame=document.createElement('iframe');
    frame.hidden=true;frame.title='历史行情';frame.referrerPolicy='no-referrer';
    frame.setAttribute('sandbox','allow-scripts');
-   frame.src='minutes.html?v=planday2#'+sym+'-'+month;
+   frame.src='minutes.html?v=tiers28#'+sym+'-'+month;
    const cancel=()=>finish([]),timer=setTimeout(cancel,10000);
    function finish(rows){
     clearTimeout(timer);window.removeEventListener('message',receive);
@@ -307,11 +307,23 @@ function pricePosition(bars,n){
  const lo=Math.min(...recent.map(b=>b.l)),hi=Math.max(...recent.map(b=>b.h));
  return hi>lo?Math.round((recent.at(-1).c-lo)/(hi-lo)*100)+'%':'--';
 }
+const views={toMinute:'minuteView',toDaily:'dailyReview',toReview:'reviewView'};
+let visibleView='toMinute',resetDay=null;
+function showView(id){
+ visibleView=id;
+ for(const [button,pane] of Object.entries(views)){
+  $(button).setAttribute('aria-pressed',String(button===id));
+  $(pane).hidden=button!==id
+ }
+ if(id==='toMinute')chart();
+}
 function mountDaily(root,stock,requested){
  const fixed=v=>Number.isFinite(v)?v.toFixed(digits(stock.k)):'—';
  const tone=cls,ink=v=>'<span class="'+cls(v)+'">'+pc(v)+'</span>';
  const request=new AbortController();
-  let observer=null,history=[],windowBars=[],focus=-1,chosen='',drag=null;
+ let observer=null,history=[],windowBars=[],focus=-1,chosen='',linked='',drag=null;
+ const analysis=$('reviewView');
+ refreshReview=null;resetDay=null;
 
  const visible=new Set([5,10,20]);
  stopChart=()=>{request.abort();observer?.disconnect()};
@@ -323,12 +335,21 @@ function mountDaily(root,stock,requested){
  <select aria-label="选择日 K 交易日" class="k-date"></select>
  <button type="button" data-next-day aria-label="后一交易日">后一天 ›</button>
  <button type="button" data-last-day>最新</button></div>
- <div class="k-body"></div><section class="shape-panel" aria-label="日 K 形态与短期趋势" hidden></section>`;
+ <div class="k-body"></div>`;
  const body=root.querySelector('.k-body');
  root.setAttribute('aria-label','日 K 线与逐日复盘');
- const nav=root.querySelector('.k-jump'),picker=root.querySelector('.k-date'),analysis=root.querySelector('.shape-panel');
+ const nav=root.querySelector('.k-jump'),picker=root.querySelector('.k-date');
  const prev=nav.querySelector('[data-prev-day]'),next=nav.querySelector('[data-next-day]'),latest=nav.querySelector('[data-last-day]');
- function jump(target){target?.scrollIntoView({block:'start'})}
+ function linkDay(reveal=false,reset=false){
+  report();
+  if(!reveal&&!reset&&!requested&&linked===chosen)return;
+  linked=chosen;
+  const date=chosen.replaceAll('-','');
+  const matches=quotes[stock.k]?.time?.startsWith(date);
+  const keepDate=old?.date===date||requested||reveal;
+  pickMinute(stock.k,reset||chosen===history.at(-1).date&&(matches||!keepDate)?'':date);
+  requested=''
+ }
  function report(){
   const index=history.findIndex(b=>b.date===chosen);
   if(index<0)return;
@@ -336,11 +357,10 @@ function mountDaily(root,stock,requested){
   next.disabled=latest.disabled=index===history.length-1;
   const days=history.slice(0,index+1);
   body.querySelector('.k-positions').textContent=`20 日位置 ${pricePosition(days,20)} · 半年位置 ${pricePosition(days,120)}`;
-  analysis.hidden=false;
   const d=chosen.replaceAll('-','');
   const partial=d===day()&&nowCN().slice(8,12)<'1501';
   const a=shapeModel.analyze(days,days.length-1,partial);
-  body.querySelector('.k-report').textContent=a?a.shape.name+' · 查看复盘 ↓':'查看复盘 ↓';
+  body.querySelector('.k-report').textContent=a?a.shape.name+' · 查看复盘 ›':'查看复盘 ›';
   refreshReview=()=>renderReview(analysis,stock,days,a,d,partial);
   refreshReview();
  }
@@ -353,7 +373,8 @@ function mountDaily(root,stock,requested){
  }
  function message(label,action){
   body.innerHTML=`<div class="k-message" role="status">${label} ${action?`<button type="button">${action}</button>`:''}</div>`;
-  if(action)body.querySelector('button').onclick=fetchDaily;
+  analysis.innerHTML=body.innerHTML;
+  if(action)for(const panel of [body,analysis])panel.querySelector('button').onclick=fetchDaily;
  }
  async function fetchDaily(){
   message('正在读取日线…');
@@ -362,6 +383,7 @@ function mountDaily(root,stock,requested){
    if(request.signal.aborted)return;
    root.querySelector('.k-label span').textContent=series.source;
    history=prepareDaily(series.rows,shortDate(day()));
+   if(!history.length){message('暂无可用日线','重新加载');return}
    if(requested&&history.some(b=>b.date===requested))chosen=requested;
    if(chosen&&history.slice(-chartRange)[0].date>chosen){
     chartRange=250;
@@ -370,17 +392,17 @@ function mountDaily(root,stock,requested){
    if(requested&&!history.slice(-chartRange).some(b=>b.date===requested)){
     message('该交易日暂无对应日线。','查看最近交易日');requested='';chosen='';return
    }
-   if(!history.length){message('暂无可用日线','重新加载');return}
   }catch(error){
    if(!request.signal.aborted)message('暂时无法获取日线','重试');
    return;
   }
   body.innerHTML=`<div class="k-readout"></div>
   <div class="k-legend" role="group" aria-label="显示或隐藏均线">${averages.map(([n,color])=>`<button type="button" style="--ma:${color}" data-ma="${n}" aria-pressed="${visible.has(n)}" title="切换 ${n} 日均线">MA${n}<span></span></button>`).join('')}</div>
-  <div class="k-hint"><span>点日 K 联动分时 ↑</span><button type="button" class="text k-report">看研判 ↓</button></div>
+  <div class="k-hint"><button type="button" class="k-minute">看当日分时 ›</button><button type="button" class="text k-report">查看复盘 ›</button></div>
   <div class="k-canvas" role="slider" aria-label="${esc(stock.name)} 日 K 线，点选或用左右方向键查看对应分时及研判" tabindex="0" aria-valuemin="1"></div>
   <div class="k-info"><span class="k-length"></span><span class="k-positions"></span></div>`;
-  body.querySelector('.k-report').onclick=()=>jump(analysis);
+  body.querySelector('.k-report').onclick=()=>showView('toReview');
+  body.querySelector('.k-minute').onclick=()=>showView('toMinute');
   nav.hidden=false;
 
   for(const el of body.querySelectorAll('[data-ma]')){
@@ -392,6 +414,11 @@ function mountDaily(root,stock,requested){
    };
   }
   const panel=body.querySelector('.k-canvas');
+  // Dates and analysis must also be available when the K view is not shown.
+  windowBars=history.slice(-chartRange);
+  chosen=chosen||history.at(-1).date;
+  resetDay=()=>{chosen=history.at(-1).date;linkDay(true,true);plot()};
+  linkDay();
   plot();
   observer=new ResizeObserver(()=>plot());
   observer.observe(panel);
@@ -479,16 +506,7 @@ function mountDaily(root,stock,requested){
    inspect(i);
    panel.querySelector('.k-pinned').setAttribute('x',px(i)-Math.max(4,step)/2);
    panel.dataset.selected=chosen;
-   report();
-   if(reveal||reset||requested||panel.dataset.linked!==chosen){
-    panel.dataset.linked=chosen;
-    const isLast=chosen===history.at(-1).date;
-    const matches=quotes[stock.k]?.time?.startsWith(chosen.replaceAll('-',''));
-    const keepDate=old?.date===chosen.replaceAll('-','')||requested||reveal;
-    pickMinute(stock.k,reset||isLast&&(matches||!keepDate)?'':chosen.replaceAll('-',''));
-    requested='';
-   }
-   if(reveal===true)jump($('minuteStart'));
+   linkDay(reveal,reset);
   }
   function at(e){
    const x=e.clientX-panel.getBoundingClientRect().left;
@@ -594,7 +612,7 @@ function mountDaily(root,stock,requested){
   if(!stockKey(k)&&!indexList.includes(k))return;
   requested=/^20\d{6}$/.test(date)&&date<=day()?shortDate(date):'';
   if(k===active&&requested)active='';
-  if(k===active&&!requested&&old){$('dailyReview').querySelector('[data-last-day]')?.click();pickMinute(k,'')}
+  if(k===active&&!requested&&old){if(resetDay)resetDay();else pickMinute(k,'')}
  }
  function sync(k){
   if(!stockKey(k)&&!indexList.includes(k))return;
@@ -607,11 +625,10 @@ function mountDaily(root,stock,requested){
    return
   }
   stopChart();refreshReview=null;cancel?.abort();cancel=null;old=null;mins=new Map();active=k;lastLoad=Date.now();
-  $('stockJump').hidden=false;root.hidden=false;
-  $('toMinute').onclick=()=>$('minuteStart').scrollIntoView({block:'start'});
-  $('toDaily').onclick=()=>root.scrollIntoView({block:'start'});
-  $('toReview').onclick=()=>{(root.querySelector('.shape-panel:not([hidden])')||root).scrollIntoView({block:'start'})};
-  $('toLive').onclick=()=>{root.querySelector('[data-last-day]')?.click();pickMinute(active,'')};
+  $('stockJump').hidden=false;
+  for(const id of Object.keys(views))$(id).onclick=()=>showView(id);
+  $('toLive').onclick=()=>{if(resetDay)resetDay();else pickMinute(active,'')};
+  showView(visibleView);
   mountDaily(root,{k,name:name(k)},requested);requested=''
  }
  return {sync,open,update:()=>refreshReview?.(),minute:()=>old,retry:()=>{if(!old)return false;pickMinute(active,old.date,true);return true}}

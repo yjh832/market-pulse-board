@@ -4,26 +4,26 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c2b38"><meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="tide-release" content="planday2">
+<meta name="tide-release" content="tiers28">
 <title>观潮 · 沪深行情</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./screen.css?v=planday2">
-<script defer src="./engine.js?v=planday2"></script>
+<link rel="stylesheet" href="./screen.css?v=tiers28">
+<script defer src="./engine.js?v=tiers28"></script>
 <script defer src="./universe.js?v=20261231"></script>
 <script defer src="./market.js?v=20261231"></script>
-<script defer src="./auction.js?v=planday2"></script>
-<script defer src="./imports.js?v=planday2"></script>
-<script defer src="./holdings.js?v=planday2"></script>
-<link rel="stylesheet" href="./opening-paths.css?v=planday2">
-<script defer src="./opening-paths.js?v=planday2"></script>
-<script defer src="./live.js?v=planday2"></script>
-<link rel="stylesheet" href="./ladder.css?v=planday2">
-<script defer src="./ladder-core.js?v=planday2"></script>
-<script defer src="./ladder.js?v=planday2"></script>
-<link rel="stylesheet" href="./day-view.css?v=planday2">
-<script defer src="./day-view.js?v=planday2"></script>
-<script defer src="./personal.js?v=planday2"></script>
+<script defer src="./auction.js?v=tiers28"></script>
+<script defer src="./imports.js?v=tiers28"></script>
+<script defer src="./holdings.js?v=tiers28"></script>
+<link rel="stylesheet" href="./opening-paths.css?v=tiers28">
+<script defer src="./opening-paths.js?v=tiers28"></script>
+<script defer src="./live.js?v=tiers28"></script>
+<link rel="stylesheet" href="./ladder.css?v=tiers28">
+<script defer src="./ladder-core.js?v=tiers28"></script>
+<script defer src="./ladder.js?v=tiers28"></script>
+<link rel="stylesheet" href="./day-view.css?v=tiers28">
+<script defer src="./day-view.js?v=tiers28"></script>
+<script defer src="./personal.js?v=tiers28"></script>
 </head>
 <body>
 <header><div class="bar wrap">
@@ -31,19 +31,15 @@
 <div class="tools">
 <button id="refresh" aria-label="立即刷新" title="立即刷新"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></svg></button>
 <button id="notify" aria-label="提醒设置" title="提醒设置"><svg viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20q2 3 4 0"/></svg><span>提醒</span></button>
-<button id="edit">持仓同步</button>
 </div></div></header>
 <main class="wrap">
 <div class="status"><div><i id="lamp"></i><b id="mode">连接中</b><time id="clock"></time></div><small id="sync">获取行情中</small></div>
-<div role="status" id="daynote" class="callout">正在打开看板…</div><div role="status" id="failure" hidden></div>
-<div class="planbar" id="planbar" hidden><span id="planstate"></span><button id="recover" type="button" class="minor">导入计划</button><button id="transfer" type="button" class="primary" hidden>复制当日计划</button><button id="retry" class="minor" hidden>重试</button></div>
-<div id="pairLine"><button id="personalSync" type="button" title="个人计划和持仓">检查同步中</button><button type="button" id="pairOther" hidden>绑定另一浏览器</button></div>
-<div id="localStatus" class="callout" role="status" hidden></div>
-<textarea id="pairText" autocomplete="off" spellcheck="false" aria-label="仅本人使用的绑定链接" readonly hidden></textarea>
-<div id="handoff" hidden><span id="handoffNote" role="status"></span><button id="hideLink" type="button" hidden>移除链接中的名单</button></div>
-<button class="minor" id="resolveLive" type="button" hidden>核对同步</button><div id="syncDetail" aria-live="polite"></div>
-<button id="holdingStatus" type="button" data-state="unbound" title="查看持仓同步详情"><b id="holdingLabel">核对持仓中</b><span id="holdingTime"></span><span aria-hidden="true">›</span></button>
+<div role="status" id="failure" hidden></div>
 <div id="indices" aria-label="市场指数"></div>
+<section class="card" id="leaders" aria-labelledby="leadTitle">
+<div class="lead-title"><h2 id="leadTitle">三板及以上</h2><small id="leadDate">主板连板梯队</small></div>
+<div id="leadRows">正在读取梯队…</div>
+</section>
 <nav><button class="active" data-page="market">行情 · 分时</button><button data-page="auction">开盘竞价</button><button data-page="ladder">连板梯队</button><button data-page="feed">提醒记录 <em id="count">0</em></button></nav>
 <div id="market" class="page">
 <section class="card listpane" id="stockList">
@@ -60,12 +56,20 @@
 <section class="card detail" id="detail">
 <div class="rowtitle"><div><div id="label"></div><div id="price"></div></div><small id="quoteTime">等待报价</small></div>
 <div id="stats"></div><small id="liveCaption" hidden>顶部为最近报价，下方分时与复盘按所选交易日展示。</small>
-<div id="stockJump" hidden><button type="button" id="backList" hidden>返回列表</button><button type="button" id="toMinute">分时</button><button type="button" id="toDaily">日 K</button><button type="button" id="toReview">逐日复盘</button></div>
+<div id="stockJump" hidden><button type="button" id="backList" hidden>返回列表</button><div class="chart-switch" role="group" aria-label="行情视图">
+<button type="button" id="toMinute" aria-pressed="true" aria-controls="minuteView">分时</button>
+<button type="button" id="toDaily" aria-pressed="false" aria-controls="dailyReview">日 K</button>
+<button type="button" id="toReview" aria-pressed="false" aria-controls="reviewView">逐日复盘</button></div></div>
+<div id="chartSlot">
+<div id="minuteView">
 <div class="chart-head" id="minuteStart"><b id="lineTitle">分时走势</b><button type="button" id="toLive" hidden>回到最新</button><button type="button" class="minor" id="retryChart">刷新分时</button><div><i class="key"></i>价格 <i class="key av"></i>均价</div></div>
 <div id="lineTime" role="status"></div><div id="plot"><svg id="chart" viewBox="0 0 720 274" role="img" aria-label="日内分时价格及成交量"></svg><div id="empty">等待分时数据</div><div id="tooltip" hidden></div></div>
 <div id="flow"></div>
+</div>
+<div id="dailyReview" hidden></div>
+<section id="reviewView" class="shape-panel" aria-label="所选交易日复盘" hidden></section>
+</div>
 </section>
-<section class="card" id="dailyReview" hidden></section>
 <section id="book" class="card"></section>
 </div>
 </div>
@@ -90,7 +94,18 @@
 <p class="note">“主机”标记的是后台监测记录。恢复连接后补齐当日及上一交易日最近的记录。此浏览器最多保留 120 条。</p>
 <div id="events"></div>
 </section>
-<footer><span>观潮 2.7 · 北京时间 · 腾讯公开行情，可能延迟</span><button id="help">数据与提醒规则 ↗</button></footer>
+<section id="syncPanel" class="card" aria-labelledby="syncHeading">
+<h2 id="syncHeading">计划与同步</h2>
+<div role="status" id="daynote" class="callout">正在打开看板…</div>
+<div class="planbar" id="planbar" hidden><span id="planstate"></span><button id="recover" type="button" class="minor">导入计划</button><button id="transfer" type="button" class="primary" hidden>复制当日计划</button><button id="retry" class="minor" hidden>重试</button></div>
+<div id="pairLine"><button id="edit">持仓同步</button><button id="personalSync" type="button" title="个人计划和持仓">检查同步中</button><button type="button" id="pairOther" hidden>绑定另一浏览器</button></div>
+<div id="localStatus" class="callout" role="status" hidden></div>
+<textarea id="pairText" autocomplete="off" spellcheck="false" aria-label="仅本人使用的绑定链接" readonly hidden></textarea>
+<div id="handoff" hidden><span id="handoffNote" role="status"></span><button id="hideLink" type="button" hidden>移除链接中的名单</button></div>
+<button class="minor" id="resolveLive" type="button" hidden>核对同步</button><div id="syncDetail" aria-live="polite"></div>
+<button id="holdingStatus" type="button" data-state="unbound" title="查看持仓同步详情"><b id="holdingLabel">核对持仓中</b><span id="holdingTime"></span><span aria-hidden="true">›</span></button>
+</section>
+<footer><span>观潮 2.8 · 北京时间 · 腾讯公开行情，可能延迟</span><button id="help">数据与提醒规则 ↗</button></footer>
 </main>
 <dialog id="panel"><form method="dialog" class="title"><h2 id="paneltitle"></h2><button class="close" aria-label="关闭">×</button></form><div id="content"></div></dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>

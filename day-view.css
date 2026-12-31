@@ -32,7 +32,7 @@
  .k-canvas text{font-size:10px}
  .k-info{font-size:10.5px}
 }
-#dailyReview{padding:18px;margin-top:14px;min-width:0;--hairline:#dce7ea;--edge:#e0e9ec;--ink:#10394a;--txt:#153746;--rose:#d6eee9;--sub:#54717d}
+#dailyReview{padding:0;margin-top:12px;min-width:0;--hairline:#dce7ea;--edge:#e0e9ec;--ink:#10394a;--txt:#153746;--rose:#d6eee9;--sub:#54717d}
 #dailyReview,#detail,#minuteStart,.shape-panel{scroll-margin-top:80px}
 #stockJump,.k-jump,.k-hint,.review-header{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #stockJump{padding:10px 0 2px}
@@ -50,7 +50,7 @@
 .shape-panel>div:not(.review-header){display:grid;grid-template-columns:5em 1fr;gap:8px;border-bottom:1px solid #e4edef;padding:9px 3px}
 .shape-panel small{display:block;font-size:11.5px;margin-top:9px;color:#55727e}
 @media(max-width:760px){
- #dailyReview{padding:11px;margin-top:10px}
+ #dailyReview{margin-top:10px}
  .k-jump{gap:3px;flex-wrap:nowrap}
  .k-jump .k-date{font-size:12px;flex:1;max-width:none}
  .k-jump button{font-size:12px;padding:3px 5px}
@@ -98,4 +98,33 @@
  .source-steps button{padding-inline:4px}
  #sourceBar{padding-inline:7px}
  #sourceName{font-size:13px}
+}
+
+#stockJump{padding-top:14px;justify-content:flex-start}
+.chart-switch{display:flex;gap:3px;background:#eff5f5;padding:3px;border-radius:10px}
+#stockJump .chart-switch button{color:#4a666e;min-width:60px;background:transparent}
+#stockJump .chart-switch button:hover{background:#dcefeb}
+#stockJump .chart-switch button[aria-pressed=true]{color:#fff;background:#08796f;box-shadow:0 1px 3px #0e3d3930}
+#chartSlot{min-width:0}
+#minuteStart{margin-top:12px}
+#syncPanel{margin:20px 0 0;padding:16px 20px}
+#syncHeading{font-size:16px;margin:0 0 10px}
+#syncPanel #edit{color:#096f65;background:#e6f3f1;margin:0 0 0 auto;padding-inline:11px}
+#syncPanel #pairLine{justify-content:flex-start;gap:6px 16px;margin:0 0 8px}
+#syncPanel #personalSync{order:-2}
+#syncPanel #pairOther{order:-1}
+#syncPanel #holdingStatus{margin-bottom:0}
+#syncPanel #resolveLive{color:#9d5818;background:#fff4df}
+#syncPanel #pairText{width:100%}
+@media(max-width:760px){
+ #syncPanel{padding:12px;margin-top:12px}
+ #stockJump .chart-switch button{min-width:44px;padding-inline:8px}
+ #stockJump #backList{padding-inline:6px}
+ #syncPanel #pairLine{column-gap:8px}
+ #syncPanel #pairLine button{font-size:12px}
+}
+@media(max-width:360px){
+ #stockJump{gap:2px}
+ #stockJump .chart-switch button{min-width:39px;padding-inline:6px}
+ .chart-switch{gap:0}
 }

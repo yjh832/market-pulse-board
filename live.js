@@ -19,10 +19,13 @@ const TideLive=(()=>{
   if(!started)return;
   TideHoldings.paint();
   const status=$('syncDetail');
+  const conflict=hasPending()&&!!get('compare:plan');
+  $('resolveLive').hidden=!conflict;
+  if(!hasPending()&&/^(待发送|发送待重试|主机未接收|存在不同版本)/.test(note))note='';
   let line=online()?('实时连接 · '+phase+' · '+clockOf(nowCN(last))):opened?'等待主机回应，行情独立更新':'连接中断，正在重试。行情独立更新';
   if(!writer)line+=' · 只接收';
   else line+=hasPending()?' · 名单待同步':' · 计划双向同步';
-  status.textContent=line+(note?'。'+note:'');
+  status.textContent=line+(conflict?'。本机和主机的计划不同，请核对同步。':note?'。'+note:'');
   if($('pushStatus'))$('pushStatus').textContent=pushMessage();
  }
  function queue(kind,value){
@@ -50,7 +53,7 @@ const TideLive=(()=>{
   if(!local&&value?.base&&offlinePlan?.base>value.base)return;
   if(local&&local.id!==field.request&&local.value&&field.rev<=local.baseRev)return;
   if(local?.id===field.request){
-   remove(pending(kind));set(rev(kind),field.rev);set('received:'+kind,true);
+   remove(pending(kind));remove('compare:'+kind);set(rev(kind),field.rev);set('received:'+kind,true);
    if(value)set('plan-confirmed',value.at);
    note='主机已确认计划';TideImports.status();return
   }
@@ -117,7 +120,7 @@ const TideLive=(()=>{
   for(const kind of ['plan']){
    const d=get(pending(kind));if(!d||get('compare:'+kind))continue;
    if(Date.now()-d.created>72*3600e3||kind==='plan'&&d.value&&TideImports.phaseOf(d.value)==='invalid'){
-    note='待发送的名单已过期或交易日未更新，请核对';continue
+    note='待发送的名单已过期，请在 T1 核对收盘日后重新发送';continue
    }
    send(d,true).catch(()=>{note='发送待重试';state()})
   }
@@ -204,7 +207,7 @@ const TideLive=(()=>{
   window.addEventListener('online',request);
   window.addEventListener('storage',e=>{
    if(e.key==='tide:outbox:plan'&&e.newValue&&online()&&writer)setTimeout(()=>{if(hasPending())flush()},19000);
-   if(['tide:outbox:plan','tide:local-only'].includes(e.key)){TideImports.status();state()}
+   if(['tide:outbox:plan','tide:local-only','tide:plan-confirmed','tide:compare:plan'].includes(e.key)){TideImports.status();state()}
   });
   setInterval(()=>{
    if(document.hidden)return;

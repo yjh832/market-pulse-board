@@ -12,7 +12,12 @@ const TideLadder=(()=>{
  function acceptData(d){
   if(!core.valid(d)||d.day<data?.day||d.day===data?.day&&d.prior<data.prior)return false;
   if(!data||d.day!==data.day||d.prior!==data.prior){snaps={};sync=null;height=0;focus=false}
+  const previous=data?.prior;
   data=d;save(stored,d);
+  if(previous!==d.prior&&d.rows.some(r=>r.h>=3&&!quotes[r.k])){
+   // The first fetch of the ladder often finishes just after the indices.
+   setTimeout(()=>{if(!document.hidden&&data===d&&d.rows.some(r=>r.h>=3&&!quotes[r.k]))refresh(true)},100)
+  }
   const cache=read(key,null);
   if(cache?.day===d.day)merge(cache,false);
   const state=read('ladder:locked:v2',null);if(state?.day===d.day)sync=state;
@@ -42,7 +47,7 @@ const TideLadder=(()=>{
   if(request||!force&&Date.now()-lastLoad<60000)return request;
   lastLoad=Date.now();
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
-  request=fetch('./ladder-data.json?v=gold3-'+floorDay,{cache:'no-store',credentials:'omit',signal:ctrl.signal})
+  request=fetch('./ladder-data.json?v=tiers28-'+floorDay,{cache:'no-store',credentials:'omit',signal:ctrl.signal})
    .then(r=>{if(!r.ok)throw Error();return r.json()})
    .then(d=>{
     if(data&&(d.day<data.day||d.day===data.day&&sync))return;
@@ -71,7 +76,30 @@ const TideLadder=(()=>{
  }
  const reload=()=>{requestData(true);collect()};
  function keys(){
-  return data&&!stale()&&!id('ladder').hidden&&nowCN()>=data.day+'093000'?data.rows.map(r=>r.k):[]
+  if(!data)return [];
+  const full=!stale()&&!id('ladder').hidden&&nowCN()>=data.day+'093000';
+  return data.rows.filter(r=>full||r.h>=3).map(r=>r.k)
+ }
+ function leaders(){
+  const box=id('leadRows'),date=id('leadDate');
+  if(!data){box.textContent=error||'正在读取梯队…';return}
+  const pick=decision().choice;
+  const rows=data.rows.filter(r=>r.h>=3).sort((a,b)=>b.h-a.h||Number(b.k===pick)-Number(a.k===pick));
+  date.textContent=dateOf(data.prior)+' 收盘 · '+rows.length+' 只';
+  const html=rows.map(r=>{
+   const q=quotes[r.k],current=q&&q.time.slice(0,8)>=data.prior;
+   const badge=r.k===pick?' ld-gold':'';
+   const tag=r.theme?.label||r.industry||r.k.slice(2);
+   const price=current?fmt(r.k,q.px):fmt(r.k,r.p/100);
+   const stamp=current?dateOf(q.time)+' '+clockOf(q.time):dateOf(data.prior)+' 收盘';
+   return '<button type="button" class="lead-stock'+badge+'" data-name="'+str(r.n)+'" data-tier="'+r.h+' 板" data-symbol="'+r.k+'" aria-current="'+(selected===r.k)+'" title="'+str(r.n)+' · '+stamp+'">'+
+    '<span class="lead-height">'+r.h+'板</span><span class="lead-info"><b>'+str(r.n)+'</b><small>'+str(tag)+'</small></span>'+
+    '<span class="lead-value"><b>'+price+'</b><small class="'+(current?cls(q.pct):'')+'">'+(current?pc(q.pct):'收盘价')+'</small></span></button>'
+  }).join('')||'<small class="lead-empty">该日没有三板及以上主板标的</small>';
+  if(box._last===html)return;
+  const focused=box.contains(document.activeElement)?document.activeElement.dataset.symbol:'';
+  box.innerHTML=html;box._last=html;
+  if(focused)box.querySelector('[data-symbol="'+focused+'"]')?.focus({preventScroll:true})
  }
  function symbol(r){
   return '<button class="ld-symbol" data-tier="'+label(r.h)+'" data-symbol="'+r.k+'" title="查看分时、日 K 和逐日复盘">'+str(r.n)+' <span>↗</span></button><small>'+r.k.slice(2)+' · '+str(r.theme?.label||r.industry||'行业待核')+'</small>'
@@ -146,7 +174,7 @@ const TideLadder=(()=>{
   const box=id('atable');
   if(!data){id('aucmsg').textContent=error||'读取主板梯队中…';id('ascope').textContent='';box.replaceChildren();box._ladderHTML=null;return}
   const d=decision();
-  id('auctiondate').textContent=(data.day>nowCN().slice(0,8)?'下一交易日':shortDate(data.day))+' · 主板';
+  id('auctiondate').textContent=(data.day>nowCN().slice(0,8)||data.prior>floorDay&&!d.review.valid?'下一交易日':shortDate(data.day))+' · 主板';
   id('aucmsg').textContent=d.note+(d.pre?'':' · 有效 '+d.review.valid+'/'+d.cnt);
   id('ascope').textContent=days(data)+' · 二板及以上';
   const sorted=d.review.list.sort((a,b)=>Number(b.r.k===d.choice)-Number(a.r.k===d.choice));
@@ -155,13 +183,14 @@ const TideLadder=(()=>{
  }
 
  function paint(){
+  leaders();
   if(!id('ladder').hidden)ladder();
   if(auctionOpen())auction()
  }
  function start(){
   const cached=read(stored,null);
   if(cached&&core.valid(cached))acceptData(cached);
-  requestData();
+  leaders();requestData();
   document.addEventListener('click',e=>{
    const b=e.target.closest('button');if(!b)return;
    if(b.hasAttribute('data-gold')){height=0;ladder();id('ladderBody').querySelector('.ld-gold')?.scrollIntoView({block:'center'})}
@@ -183,5 +212,5 @@ const TideLadder=(()=>{
   },10000)
  }
  function asOf(k,d){return data?.prior===d?data.rows.find(r=>r.k===k):null}
- return {start,keys,receive,paint,auction,reload,asOf}
+ return {start,keys,receive,paint,auction,reload,asOf,leaders}
 })();

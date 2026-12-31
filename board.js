@@ -36,7 +36,7 @@ planNote();
 // Only transfer the current selection. Keep the reusable pairing key out of the address.
 function browserLink(){
  const url=new URL(location.pathname,location.origin);
- url.search='?view=plan&rev=planday2';
+ url.search='?view=plan&rev=tiers28';
  let fragment=specText([],plan).replace('&watch=','');
  if(window.tidePlan)fragment+='&local=1';
  const names=plan.map(v=>planNames[v.k]||quotes[v.k]?.name||priorSession.stocks.find(s=>s.k===v.k)?.n||'');
@@ -152,9 +152,10 @@ function receivePlan(d=TideImports.current()){
 const browse=(()=>{
  let source=null;
  const hosts={auction:'atable',ladder:'ladderBody',feed:'events'};
- const buttonFor=k=>document.querySelector('#'+hosts[source.tab]+' button[data-symbol="'+k+'"]');
+ const buttonFor=k=>document.querySelector('#'+(source.scope==='leaders'?'leadRows':hosts[source.tab])+' button[data-symbol="'+k+'"]');
  const label=(root,selector)=>root.querySelector(selector)?.textContent.trim()||'';
  function describe(scope){
+  if(scope==='leaders')return $('leadDate').textContent.split(' · ')[0];
   if(scope==='paths'){
    const picked=label($('pathFilters'),'[aria-pressed=true]').replace(/\s*\d+$/,'');
    return [picked==='全部'?'':picked,$('pathFind').value.trim()].filter(Boolean).join(' · ')
@@ -164,21 +165,22 @@ const browse=(()=>{
   return ''
  }
  function capture(b){
-  if(!hosts[tab])return false;
-  const host=$(hosts[tab]);
+  const shortcut=$('leadRows').contains(b);
+  if(!shortcut&&!hosts[tab])return false;
+  const host=shortcut?$('leadRows'):$(hosts[tab]);
   if(!host?.contains(b))return false;
-  const scope=tab==='auction'?afilter:tab==='ladder'?'tiers':'feed';
-  const title=tab==='auction'?document.querySelector('[data-a="'+afilter+'"]').textContent.trim().replace(/\s+\d+$/,''):tab==='ladder'?'连板梯队':'提醒记录';
+  const scope=shortcut?'leaders':tab==='auction'?afilter:tab==='ladder'?'tiers':'feed';
+  const title=shortcut?'三板及以上':tab==='auction'?document.querySelector('[data-a="'+afilter+'"]').textContent.trim().replace(/\s+\d+$/,''):tab==='ladder'?'连板梯队':'提醒记录';
   const rows=new Map();
   for(const btn of host.querySelectorAll('button[data-symbol]')){
    const k=btn.dataset.symbol;
    if(!stockKey(k)||rows.has(k)&&btn!==b)continue;
    const card=btn.closest('article,.auctionrow');
    const hint=scope==='paths'&&card?label(card,'.path-badge'):btn.dataset.tier||'';
-   rows.set(k,{name:btn.textContent.replace(/\s*↗\s*$/,'').trim(),date:btn.dataset.date,hint,gold:!!card?.classList.contains('ld-gold')})
+   rows.set(k,{name:btn.dataset.name||btn.textContent.replace(/\s*↗\s*$/,'').trim(),date:btn.dataset.date,hint,gold:!!btn.closest('.ld-gold')})
   }
   if(!rows.has(b.dataset.symbol))return false;
-  source={tab,scope,title,filter:describe(scope),rows,scroll:scrollY,offset:b.getBoundingClientRect().top,first:b.dataset.symbol};
+  source={tab,afilter,scope,title,filter:describe(scope),rows,scroll:scrollY,offset:b.getBoundingClientRect().top,first:b.dataset.symbol};
   group=scope==='plan'?'plan':scope==='hold'?'watch':'source';
   $$('[data-set]').forEach(x=>x.classList.toggle('active',x.dataset.set===group));
   return true
@@ -229,7 +231,7 @@ const browse=(()=>{
   const from=source?.rows.get(k);
   const session=date||from?.date;
   TideDay.open(k,session&&session<today()?session:'');
-  selected=k;showPage('market');drawRows();indices();
+  selected=k;showPage('market');drawRows();indices();TideLadder.leaders();
   if(incoming||!quotes[k])refresh(true);
   if(quotes[k])loadLine(k);
   if(source){
@@ -247,7 +249,7 @@ const browse=(()=>{
   if(!source)return;
   const ctx=source,k=selected;
   if(ctx.tab==='auction'){
-   afilter=ctx.scope;
+   afilter=ctx.afilter;
    $$('[data-a]').forEach(x=>x.classList.toggle('active',x.dataset.a===afilter))
   }
   showPage(ctx.tab);
@@ -267,7 +269,7 @@ const browse=(()=>{
  $('sourceNext').onclick=()=>step(1);
  $('backList').onclick=back;
  window.addEventListener('resize',()=>requestAnimationFrame(center));
- return {open,keys,paint,clear,back,center,entry:k=>source?.rows.get(k),from:p=>source?.tab===p,active:()=>!!source}
+ return {open,keys,paint,clear,back,center,entry:k=>source?.rows.get(k),from:p=>source?.scope!=='leaders'&&source?.tab===p,active:()=>!!source}
 })();
 function list(){
  if(browse.active())return browse.keys();
@@ -536,7 +538,7 @@ async function refresh(force=false){
   if(rows.length)emit(rows[0].name+' · '+rows[0].title,rows[0].info+(rows.length>1?' · 共 '+rows.length+' 条':''));
   const missing=ks.filter(k=>!result[k]||trading(x)&&!recent(result[k],x));
   stat(Object.keys(result).length>0,missing.length?missing.length+' 只行情未更新，请核对报价时间。点击右上角刷新重试。':'');
-  indices();drawRows();detail();if(tab==='ladder')TideLadder.paint();if(tab==='auction')drawAuction();
+  indices();drawRows();detail();TideLadder.paint();if(tab==='auction')drawAuction();
   for(const k of uniq([selected,...indexList]))loadLine(k,force);
  }finally{
   loading=false;$('refresh').disabled=false;
@@ -607,7 +609,7 @@ if(addressHasPlan)showHandoff('链接含当日计划，请勿转发。');
 else if(window.planEntry&&!hasPlan&&!watch.length&&!expired&&!window.planSyncFailed)showHandoff('请回到扫码页点「复制当日计划」，再将链接粘贴到浏览器地址栏。');
 $('recover').onclick=()=>{
  if(!hasPlan){importPlan();return}
- document.querySelector('[data-a=plan]').click();showPage('auction')
+ document.querySelector('[data-a=plan]').click();showPage('auction');$('auction').scrollIntoView({block:'start'})
 };
 function settings(){
  const capable='Notification' in window && window.isSecureContext;
