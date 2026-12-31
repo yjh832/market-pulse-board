@@ -36,7 +36,7 @@ planNote();
 // Only transfer the current selection. Keep the reusable pairing key out of the address.
 function browserLink(){
  const url=new URL(location.pathname,location.origin);
- url.search='?view=plan&rev=tiers28';
+ url.search='?view=plan&rev=tiers29';
  let fragment=specText([],plan).replace('&watch=','');
  if(window.tidePlan)fragment+='&local=1';
  const names=plan.map(v=>planNames[v.k]||quotes[v.k]?.name||priorSession.stocks.find(s=>s.k===v.k)?.n||'');
@@ -297,16 +297,36 @@ function drawRows(){
  if(browse.active()){box.scrollTop=top;box.scrollLeft=left}
  if(focused)box.querySelector('[data-symbol="'+focused+'"]')?.focus({preventScroll:true})
 }
-function pathFor(pts,w,h){
- if(!pts.length)return '';
- const hi=Math.max(...pts),lo=Math.min(...pts);
- return pts.map((v,j)=>(j?'L':'M')+(j*w/Math.max(1,pts.length-1)).toFixed(1)+','+(h-3-(v-lo)*((h-6)/(hi-lo||1))).toFixed(1)).join(' ')
+// Index and high-streak cards use the same minute series as the detailed quote.
+function spark(k,kind){
+ const q=quotes[k],line=data[k],stock=kind==='lead';
+ const points=q&&line?.date===q.time.slice(0,8)?line.points:[];
+ if(!points?.length){
+  if(!stock)return '';
+  const msg=q&&q.time.slice(8,12)<'0930'?'待开盘':line?.failed?'暂无分时':'读取分时…';
+  return '<small class="spark-empty">'+msg+'</small>'
+ }
+ const prices=points.map(p=>p.p),hi=Math.max(...prices),lo=Math.min(...prices);
+ const x=i=>(1+i*104/240).toFixed(1),y=v=>hi===lo?'25':(47-(v-lo)*44/(hi-lo)).toFixed(1);
+ const id=kind+'-'+k,last=points.at(-1),stamp=dateOf(q.time)+' '+last.t.slice(0,2)+':'+last.t.slice(2);
+ let path='',fill='';
+ for(let j=0;j<points.length;j++){
+  const pt=points[j],start=!j||pt.ix>points[j-1].ix+1;
+  const pair=x(pt.ix)+','+y(pt.p);
+  path+=(start?'M':'L')+pair;
+  fill+=(start?'M'+x(pt.ix)+',50':'')+'L'+pair;
+  if(!points[j+1]||points[j+1].ix>pt.ix+1)fill+='L'+x(pt.ix)+',50Z';
+ }
+ const saved=line.cached||line.failed;
+ return '<svg class="spark '+cls(q.pct)+(saved?' cached':'')+'" viewBox="0 0 106 50" role="img" aria-label="'+(saved?'缓存分时':'分时')+'至 '+stamp+'">'+
+  '<defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".19"/><stop offset="100%" stop-color="currentColor" stop-opacity=".01"/></linearGradient></defs>'+
+  '<path d="'+fill+'" fill="url(#'+id+')"/><path d="'+path+'" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.6"/>'+
+  (points.length===1?'<circle cx="'+x(last.ix)+'" cy="'+y(last.p)+'" r="2" fill="currentColor"/>':'')+'</svg>'
 }
 function indices(){
  $('indices').innerHTML=indexList.map((k,j)=>{
-  const q=quotes[k],pts=(data[k]?.date===q?.time.slice(0,8)?data[k]?.points||[]:[]).map(v=>v.p),d=pathFor(pts,106,50);
-  const n=q?.name||['上证指数','深证成指','创业板指','科创50'][j];
-  return '<button class="index '+(selected===k?'chosen':'')+'" data-symbol="'+k+'"><div><small>'+esc(n)+'</small><strong>'+fmt(k,q?.px)+'</strong><div class="'+cls(q?.pct)+'"><span>'+pc(q?.pct)+'</span></div></div><svg class="spark '+cls(q?.pct)+'" viewBox="0 0 106 50" aria-hidden="true">'+(d?'<defs><linearGradient id="s'+j+'" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".19"/><stop offset="100%" stop-color="currentColor" stop-opacity=".01"/></linearGradient></defs><path d="'+d+' L106,50 L0,50 Z" fill="url(#s'+j+')"/><path d="'+d+'" fill="none" stroke="currentColor" stroke-width="1.6"/>':'')+'</svg></button>'
+  const q=quotes[k],n=q?.name||['上证指数','深证成指','创业板指','科创50'][j];
+  return '<button class="index '+(selected===k?'chosen':'')+'" data-symbol="'+k+'"><div><small>'+esc(n)+'</small><strong>'+fmt(k,q?.px)+'</strong><div class="'+cls(q?.pct)+'"><span>'+pc(q?.pct)+'</span></div></div>'+spark(k,'index')+'</button>'
  }).join('')
 }
 const minutePaths=[
@@ -353,7 +373,7 @@ async function loadLine(k,force=false){
  }finally{
   row.busy=false;row.at=Date.now();
   if(quotes[k]?.time.slice(0,8)!==date){loadLine(k,true);return}
-  if(indexList.includes(k))indices();
+  if(indexList.includes(k))indices();else TideLadder.updateLine(k);
   if(k===selected){chart();TideDay.update()}
  }
 }
@@ -513,6 +533,26 @@ function stat(ok,failed){
   $('sync').textContent=failed?'行情待核':live?'每 15 秒刷新':'最近检查 '+clockOf(x)
  }
 }
+// Leave the detail and the four index requests independent of large ladder groups.
+const leadQueue=new Map();
+let loadingLeads=0;
+function updateLeadLines(force=false){
+ const keys=new Set(TideLadder.leadKeys());
+ for(const k of leadQueue.keys())if(!keys.has(k))leadQueue.delete(k);
+ for(const k of keys){
+  const q=quotes[k];
+  if(k===selected||!q||q.time.slice(8,12)<'0930'||data[k]?.busy)continue;
+  leadQueue.set(k,force||leadQueue.get(k)||false)
+ }
+ pumpLines()
+}
+function pumpLines(){
+ while(loadingLeads<4&&leadQueue.size&&!document.hidden){
+  const [k,force]=leadQueue.entries().next().value;
+  leadQueue.delete(k);loadingLeads++;
+  loadLine(k,force).finally(()=>{loadingLeads--;pumpLines()})
+ }
+}
 let refreshAfterLoad=false;
 async function refresh(force=false){
  if(loading){if(force)refreshAfterLoad=true;return}
@@ -540,6 +580,7 @@ async function refresh(force=false){
   stat(Object.keys(result).length>0,missing.length?missing.length+' 只行情未更新，请核对报价时间。点击右上角刷新重试。':'');
   indices();drawRows();detail();TideLadder.paint();if(tab==='auction')drawAuction();
   for(const k of uniq([selected,...indexList]))loadLine(k,force);
+  updateLeadLines(force);
  }finally{
   loading=false;$('refresh').disabled=false;
   if(refreshAfterLoad){refreshAfterLoad=false;refresh()}

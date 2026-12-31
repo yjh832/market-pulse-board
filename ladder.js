@@ -47,7 +47,7 @@ const TideLadder=(()=>{
   if(request||!force&&Date.now()-lastLoad<60000)return request;
   lastLoad=Date.now();
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
-  request=fetch('./ladder-data.json?v=tiers28-'+floorDay,{cache:'no-store',credentials:'omit',signal:ctrl.signal})
+  request=fetch('./ladder-data.json?v=tiers29-'+floorDay,{cache:'no-store',credentials:'omit',signal:ctrl.signal})
    .then(r=>{if(!r.ok)throw Error();return r.json()})
    .then(d=>{
     if(data&&(d.day<data.day||d.day===data.day&&sync))return;
@@ -80,6 +80,20 @@ const TideLadder=(()=>{
   const full=!stale()&&!id('ladder').hidden&&nowCN()>=data.day+'093000';
   return data.rows.filter(r=>full||r.h>=3).map(r=>r.k)
  }
+ const leadKeys=()=>data?data.rows.filter(r=>r.h>=3).map(r=>r.k):[];
+ function sizeLeaders(){
+  const box=id('leadRows'),n=box.childElementCount,w=box.clientWidth;
+  if(!n||!w)return;
+  // Balance the final rows, e.g. 5 becomes 3+2, 9 becomes 3+3+3.
+  const limit=w>=900?4:w>=640?3:w>=430||n>3&&w>=266?2:1;
+  const columns=Math.ceil(n/Math.ceil(n/limit));
+  box.style.setProperty('--columns',String(columns))
+ }
+ function updateLine(k){
+  const slot=id('leadRows').querySelector('[data-symbol="'+k+'"] .lead-chart');
+  if(!slot||!data)return;
+  slot.innerHTML=quotes[k]?.time.slice(0,8)>=data.prior?spark(k,'lead'):'<small class="spark-empty">分时待更新</small>'
+ }
  function leaders(){
   const box=id('leadRows'),date=id('leadDate');
   if(!data){box.textContent=error||'正在读取梯队…';return}
@@ -93,12 +107,15 @@ const TideLadder=(()=>{
    const price=current?fmt(r.k,q.px):fmt(r.k,r.p/100);
    const stamp=current?dateOf(q.time)+' '+clockOf(q.time):dateOf(data.prior)+' 收盘';
    return '<button type="button" class="lead-stock'+badge+'" data-name="'+str(r.n)+'" data-tier="'+r.h+' 板" data-symbol="'+r.k+'" aria-current="'+(selected===r.k)+'" title="'+str(r.n)+' · '+stamp+'">'+
-    '<span class="lead-height">'+r.h+'板</span><span class="lead-info"><b>'+str(r.n)+'</b><small>'+str(tag)+'</small></span>'+
-    '<span class="lead-value"><b>'+price+'</b><small class="'+(current?cls(q.pct):'')+'">'+(current?pc(q.pct):'收盘价')+'</small></span></button>'
+    '<span class="lead-body"><span class="lead-info"><span class="lead-name"><span class="lead-height">'+r.h+'板</span><b>'+str(r.n)+'</b></span><small class="lead-sector">'+str(tag)+'</small></span>'+
+    '<span class="lead-value"><b>'+price+'</b><small class="'+(current?cls(q.pct):'')+'">'+(current?pc(q.pct):'收盘价')+'</small></span>'+
+    '<span class="lead-chart"></span></span></button>'
   }).join('')||'<small class="lead-empty">该日没有三板及以上主板标的</small>';
   if(box._last===html)return;
   const focused=box.contains(document.activeElement)?document.activeElement.dataset.symbol:'';
   box.innerHTML=html;box._last=html;
+  sizeLeaders();
+  for(const r of rows)updateLine(r.k);
   if(focused)box.querySelector('[data-symbol="'+focused+'"]')?.focus({preventScroll:true})
  }
  function symbol(r){
@@ -190,6 +207,7 @@ const TideLadder=(()=>{
  function start(){
   const cached=read(stored,null);
   if(cached&&core.valid(cached))acceptData(cached);
+  new ResizeObserver(sizeLeaders).observe(id('leadRows'));
   leaders();requestData();
   document.addEventListener('click',e=>{
    const b=e.target.closest('button');if(!b)return;
@@ -212,5 +230,5 @@ const TideLadder=(()=>{
   },10000)
  }
  function asOf(k,d){return data?.prior===d?data.rows.find(r=>r.k===k):null}
- return {start,keys,receive,paint,auction,reload,asOf,leaders}
+ return {start,keys,receive,paint,auction,reload,asOf,leaders,leadKeys,updateLine}
 })();
